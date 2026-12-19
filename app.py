@@ -2,6 +2,11 @@
 import streamlit as st
 import pandas as pd
 from pathlib import Path
+from supabase import create_client
+import hashlib
+import hmac
+import secrets
+import re
 
 # --------------------------------------------------
 # PAGE CONFIGURATION
@@ -12,6 +17,19 @@ st.set_page_config(
     page_icon="📊",
     layout="wide"
 )
+
+# --------------------------------------------------
+# SECURE SUPABASE CONNECTION
+# --------------------------------------------------
+
+@st.cache_resource
+def get_supabase_client():
+    return create_client(
+        st.secrets["supabase"]["url"],
+        st.secrets["supabase"]["secret_key"]
+    )
+
+supabase = get_supabase_client()
 
 # --------------------------------------------------
 # MODERN DARK NAVY AND BLUE THEME
@@ -118,10 +136,13 @@ def verify_password(password: str, salt_hex: str, expected_hash: str) -> bool:
 
 
 def authenticate(username: str, password: str):
-    """Return the user's role when credentials are valid; otherwise None."""
+    """Authenticate existing and approved registered users."""
+
+    # Preserve the existing Admin and User accounts.
     for role in ("admin", "user"):
         try:
             account = st.secrets["auth"][role]
+
             if (
                 username == account["username"]
                 and verify_password(
@@ -131,9 +152,86 @@ def authenticate(username: str, password: str):
                 )
             ):
                 return role
+
         except (KeyError, TypeError):
             continue
+
+    # Check approved registered accounts in Supabase.
+    try:
+        response = (
+            supabase.table("user_registrations")
+            .select("username, password_hash, salt, status")
+            .eq("username", username.strip())
+            .eq("status", "approved")
+            .limit(1)
+            .execute()
+        )
+
+        if response.data:
+            account = response.data[0]
+
+            if verify_password(
+                password,
+                account["salt"],
+                account["password_hash"]
+            ):
+                return "user"
+
+    except Exception:
+        return None
+
     return None
+
+
+
+# --------------------------------------------------
+# NEW USER REGISTRATION
+# --------------------------------------------------
+
+def register_new_user(full_name, email, username, password, confirm_password):
+
+    full_name = full_name.strip()
+    email = email.strip().lower()
+    username = username.strip()
+
+    if not full_name:
+        return "Please enter your full name."
+
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return "Please enter a valid email address."
+
+    if len(username) < 3:
+        return "Username must contain at least 3 characters."
+
+    if len(password) < 8:
+        return "Password must contain at least 8 characters."
+
+    if password != confirm_password:
+        return "Passwords do not match."
+
+    salt = secrets.token_hex(16)
+
+    password_hash = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        bytes.fromhex(salt),
+        310000
+    ).hex()
+
+    try:
+        supabase.table("user_registrations").insert({
+            "full_name": full_name,
+            "email": email,
+            "username": username,
+            "password_hash": password_hash,
+            "salt": salt,
+            "status": "pending"
+        }).execute()
+
+        return "SUCCESS: Registration submitted for admin approval."
+
+    except Exception:
+        return "Registration failed. Username or email may already exist."
 
 
 if "authenticated" not in st.session_state:
@@ -172,6 +270,50 @@ if not st.session_state.authenticated:
                     st.rerun()
                 else:
                     st.error("Incorrect username or password. Please try again.")
+
+            st.markdown("---")
+            st.subheader("Create an Account")
+            st.write("New here? Register for an account below.")
+
+            with st.form("registration_form"):
+
+                registration_name = st.text_input("Full Name")
+                registration_email = st.text_input("Email Address")
+                registration_username = st.text_input("Choose Username")
+                registration_password = st.text_input(
+                    "Create Password",
+                    type="password"
+                )
+                registration_confirm = st.text_input(
+                    "Confirm Password",
+                    type="password"
+                )
+
+                registration_submitted = st.form_submit_button(
+                    "Create Account",
+                    use_container_width=True
+                )
+
+            if registration_submitted:
+
+                registration_result = register_new_user(
+                    registration_name,
+                    registration_email,
+                    registration_username,
+                    registration_password,
+                    registration_confirm
+                )
+
+                if registration_result.startswith("SUCCESS:"):
+
+                    st.success(registration_result)
+                    st.info(
+                        "Your account is awaiting Admin approval. "
+                        "You can log in after your registration is approved."
+                    )
+
+                else:
+                    st.error(registration_result)
 
     st.stop()
 
@@ -287,17 +429,23 @@ st.sidebar.markdown(
     unsafe_allow_html=True
 )
 
+# Admin-only navigation option
+navigation_options = [
+    "Home",
+    "Data Analysis",
+    "Visualizations",
+    "Customer Segmentation",
+    "Product Recommendations",
+    "Business Insights",
+    "Download Reports"
+]
+
+if st.session_state.role == "admin":
+    navigation_options.append("User Management")
+
 page = st.sidebar.radio(
     "Navigation",
-    [
-        "Home",
-        "Data Analysis",
-        "Visualizations",
-        "Customer Segmentation",
-        "Product Recommendations",
-        "Business Insights",
-        "Download Reports"
-    ]
+    navigation_options
 )
 
 st.sidebar.markdown("---")
@@ -316,6 +464,163 @@ st.sidebar.markdown("""
     </p>
 </div>
 """, unsafe_allow_html=True)
+
+
+# USER MANAGEMENT PAGE
+# --------------------------------------------------
+
+if page == "User Management":
+
+    # Security check: only Admin can access this page.
+    if st.session_state.role != "admin":
+        st.error("Access denied. Admin privileges are required.")
+        st.stop()
+
+    st.markdown("""
+        <div style="
+            background: linear-gradient(120deg, #101B35, #123B70);
+            padding: 28px;
+            border-radius: 16px;
+            margin-bottom: 25px;
+            border: 1px solid #2563EB;
+        ">
+            <h1 style="color:#FFFFFF;margin:0;">
+                User Management
+            </h1>
+            <p style="color:#CBD5E1;margin:8px 0 0 0;">
+                Review and manage new account registrations.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    st.subheader("Registered Users")
+
+    try:
+        response = (
+            supabase.table("user_registrations")
+            .select("id, full_name, email, username, status, created_at")
+            .order("created_at", desc=True)
+            .execute()
+        )
+
+        registrations = response.data
+
+        if registrations:
+
+            registrations_df = pd.DataFrame(registrations)
+
+            pending_count = sum(
+                user["status"] == "pending"
+                for user in registrations
+            )
+
+            approved_count = sum(
+                user["status"] == "approved"
+                for user in registrations
+            )
+
+            rejected_count = sum(
+                user["status"] == "rejected"
+                for user in registrations
+            )
+
+            col1, col2, col3 = st.columns(3)
+
+            col1.metric("Pending", pending_count)
+            col2.metric("Approved", approved_count)
+            col3.metric("Rejected", rejected_count)
+
+            st.markdown("---")
+
+            st.dataframe(
+                registrations_df[
+                    ["full_name", "email", "username", "status", "created_at"]
+                ],
+                use_container_width=True,
+                hide_index=True
+            )
+
+            st.markdown("---")
+            st.subheader("Review Registration Requests")
+
+            pending_users = [
+                user for user in registrations
+                if user["status"] == "pending"
+            ]
+
+            if pending_users:
+
+                for user in pending_users:
+
+                    with st.container(border=True):
+
+                        st.markdown(f"**{user['full_name']}**")
+                        st.write(f"Email: {user['email']}")
+                        st.write(f"Username: {user['username']}")
+
+                        approve_col, reject_col = st.columns(2)
+
+                        with approve_col:
+                            if st.button(
+                                "Approve",
+                                key=f"approve_{user['id']}",
+                                use_container_width=True
+                            ):
+
+                                try:
+                                    supabase.table(
+                                        "user_registrations"
+                                    ).update({
+                                        "status": "approved"
+                                    }).eq(
+                                        "id", user["id"]
+                                    ).eq(
+                                        "status", "pending"
+                                    ).execute()
+
+                                    st.success(
+                                        f"Account approved: {user['username']}"
+                                    )
+                                    st.rerun()
+
+                                except Exception:
+                                    st.error("Unable to approve this account.")
+
+                        with reject_col:
+                            if st.button(
+                                "Reject",
+                                key=f"reject_{user['id']}",
+                                use_container_width=True
+                            ):
+
+                                try:
+                                    supabase.table(
+                                        "user_registrations"
+                                    ).update({
+                                        "status": "rejected"
+                                    }).eq(
+                                        "id", user["id"]
+                                    ).eq(
+                                        "status", "pending"
+                                    ).execute()
+
+                                    st.warning(
+                                        f"Account rejected: {user['username']}"
+                                    )
+                                    st.rerun()
+
+                                except Exception:
+                                    st.error("Unable to reject this account.")
+
+            else:
+                st.info("There are no pending registrations.")
+
+        else:
+            st.info("No user registrations found.")
+
+    except Exception as e:
+        st.error("Unable to load registered users.")
+        st.code(str(e))
 
 
 # HOME PAGE
@@ -763,14 +1068,14 @@ elif page == "Customer Segmentation":
         "based on their purchasing behaviour."
     )
 
-    if "Customer_Segment" not in customer_df.columns:
+    if "Improved_Cluster" not in customer_df.columns:
 
-        st.error("Customer_Segment column is missing.")
+        st.error("Improved_Cluster column is missing.")
 
     else:
 
         segment_counts = (
-            customer_df["Customer_Segment"]
+            customer_df["Improved_Cluster"]
             .value_counts()
         )
 
@@ -924,6 +1229,14 @@ elif page == "Product Recommendations":
     st.info(
         "Select a product to discover related products using "
         "association rules generated by the Apriori algorithm."
+    )
+
+    # Match the original Apriori association-rule columns
+    recommendation_df = recommendation_df.rename(
+        columns={
+            "antecedents": "Product",
+            "consequents": "Recommended_Product"
+        }
     )
 
     required_columns = [
