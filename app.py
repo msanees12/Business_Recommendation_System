@@ -14,58 +14,88 @@ st.set_page_config(
 )
 
 # --------------------------------------------------
-# MODERN BLUE AND WHITE THEME
+# MODERN DARK NAVY AND BLUE THEME
 # --------------------------------------------------
 
 st.markdown("""
+
 <style>
 .stApp {
-    background-color: #F5F8FC;
-    color: #183153;
+    background: #080B12;
+    color: #F8FAFC;
 }
-h1, h2, h3, h4, h5, h6 {
-    color: #123B66 !important;
+
+[data-testid="stHeader"] {
+    background: #080B12;
 }
+
 [data-testid="stSidebar"] {
-    background-color: #E8F1FB;
+    background: #101522;
 }
+
+[data-testid="stSidebar"] * {
+    color: #F8FAFC;
+}
+
+h1, h2, h3, h4 {
+    color: #F8FAFC !important;
+}
+
+p, label, .stMarkdown {
+    color: #CBD5E1;
+}
+
 [data-testid="stMetric"] {
-    background: #FFFFFF;
-    border: 1px solid #D5E2F0;
-    padding: 18px;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(18, 59, 102, 0.05);
+    background: #171E2B;
+    border: 1px solid #26364D;
+    padding: 20px;
+    border-radius: 14px;
 }
-.stButton > button, .stDownloadButton > button {
-    background: #1769AA;
-    color: white !important;
-    border: 1px solid #1769AA;
-    border-radius: 8px;
-    font-weight: 600;
+
+[data-testid="stMetricValue"] {
+    color: #00D9FF;
 }
-.stButton > button:hover, .stDownloadButton > button:hover {
-    background: #0F4C81;
-    border-color: #0F4C81;
+
+[data-testid="stMetricLabel"] {
+    color: #CBD5E1;
 }
-input, textarea {
-    background-color: #FFFFFF !important;
-    color: #183153 !important;
+
+.stButton > button,
+.stFormSubmitButton > button {
+    background: #2563EB;
+    color: white;
+    border: none;
+    border-radius: 9px;
 }
-[data-baseweb="select"] > div {
-    background-color: #FFFFFF !important;
-    color: #183153 !important;
+
+.stButton > button:hover,
+.stFormSubmitButton > button:hover {
+    background: #00A9D6;
+    color: white;
 }
+
+input, textarea, [data-baseweb="select"] > div {
+    background: #171E2B;
+    color: #F8FAFC;
+}
+
 [data-testid="stDataFrame"] {
-    background: #FFFFFF;
+    border: 1px solid #26364D;
+    border-radius: 12px;
 }
+
 [data-testid="stAlert"] {
     border-radius: 10px;
 }
+
+a {
+    color: #00D9FF !important;
+}
 </style>
+
 """, unsafe_allow_html=True)
 
 
-# --------------------------------------------------
 # LOGIN AND ROLE AUTHENTICATION
 # --------------------------------------------------
 
@@ -174,6 +204,10 @@ def load_data():
 
     recommendation_df = pd.read_csv(RECOMMENDATION_PATH)
 
+    # Create Revenue column from Sales if it is missing
+    if "Revenue" not in sales_df.columns:
+        sales_df["Revenue"] = sales_df["Sales"]
+
     if "YearMonth" not in sales_df.columns:
         sales_df["YearMonth"] = (
             sales_df["InvoiceDate"].dt.to_period("M").astype(str)
@@ -198,18 +232,60 @@ except Exception as e:
 # SIDEBAR NAVIGATION
 # --------------------------------------------------
 
-st.sidebar.title("📊 Business Dashboard")
+st.sidebar.markdown("""
+<div style="
+    background:linear-gradient(135deg,#111827,#172554);
+    padding:20px;
+    border-radius:14px;
+    border:1px solid #2563EB;
+    text-align:center;
+    margin-bottom:20px;">
+    <div style="font-size:32px;">📊</div>
+    <h3 style="color:#38BDF8;margin:5px 0;">
+        BUSINESS AI
+    </h3>
+    <p style="color:#94A3B8;font-size:12px;margin:0;">
+        INTELLIGENCE DASHBOARD
+    </p>
+</div>
+""", unsafe_allow_html=True)
 
-st.sidebar.markdown(f"**Signed in:** {st.session_state.username}")
-st.sidebar.caption(f"Role: {st.session_state.role.title()}")
+st.sidebar.markdown(f"""
+<div style="
+    background:#171E2B;
+    border:1px solid #26364D;
+    border-radius:12px;
+    padding:15px;
+    margin-bottom:15px;">
+    <p style="color:#94A3B8;font-size:12px;margin:0;">
+        SIGNED IN AS
+    </p>
+    <h4 style="color:#F8FAFC;margin:5px 0;">
+        👤 {st.session_state.username}
+    </h4>
+    <span style="
+        background:#123B70;
+        color:#38BDF8;
+        padding:4px 10px;
+        border-radius:20px;
+        font-size:11px;">
+        {st.session_state.role.upper()}
+    </span>
+</div>
+""", unsafe_allow_html=True)
 
-if st.sidebar.button("Log out", use_container_width=True):
+if st.sidebar.button("🚪  Log out", use_container_width=True):
     st.session_state.authenticated = False
     st.session_state.username = ""
     st.session_state.role = ""
     st.rerun()
 
 st.sidebar.markdown("---")
+
+st.sidebar.markdown(
+    "<p style='color:#38BDF8;font-weight:bold;'>MAIN NAVIGATION</p>",
+    unsafe_allow_html=True
+)
 
 page = st.sidebar.radio(
     "Navigation",
@@ -226,12 +302,22 @@ page = st.sidebar.radio(
 
 st.sidebar.markdown("---")
 
-st.sidebar.info(
-    "Machine Learning Based Business Recommendation System"
-)
+st.sidebar.markdown("""
+<div style="
+    background:#171E2B;
+    padding:12px;
+    border-radius:10px;
+    border:1px solid #26364D;">
+    <p style="color:#94A3B8;font-size:12px;text-align:center;margin:0;">
+        POWERED BY MACHINE LEARNING
+    </p>
+    <p style="color:#38BDF8;font-size:11px;text-align:center;margin:5px 0 0;">
+        From Data to Decisions
+    </p>
+</div>
+""", unsafe_allow_html=True)
 
 
-# --------------------------------------------------
 # HOME PAGE
 # --------------------------------------------------
 
@@ -239,26 +325,27 @@ if page == "Home":
 
     st.title("📊 Business Recommendation System")
 
-    st.subheader(
-        "From Data to Decisions: The Power of Machine Learning in Business Recommendations"
-    )
+    st.markdown("""
+    <p style="color:#94A3B8; font-size:16px;">
+    From Data to Decisions: The Power of Machine Learning in Business Recommendations
+    </p>
+    """, unsafe_allow_html=True)
 
     st.markdown("""
     <div style="
-        background-color: #BDE6F5;
-        color: #123B66;
-        padding: 18px;
-        border-radius: 10px;
-        border: 2px solid #6CB6D8;
-        font-weight: bold;
-        text-align: center;
-        font-size: 18px;
-    ">
-        Your Business Recommendation System is ready!
+        background:linear-gradient(110deg,#101B35,#123B70,#075985);
+        padding:22px;
+        border-radius:14px;
+        border:1px solid #1677C8;
+        margin:15px 0 25px 0;">
+        <h3 style="color:#FFFFFF; margin:0;">
+            Welcome to Your Business Intelligence Dashboard
+        </h3>
+        <p style="color:#BAE6FD; margin:8px 0 0 0;">
+            Monitor performance, understand customers and discover business opportunities.
+        </p>
     </div>
     """, unsafe_allow_html=True)
-
-    st.write("")
 
     total_revenue = sales_df["Revenue"].sum()
     total_orders = sales_df["InvoiceNo"].nunique()
@@ -266,41 +353,114 @@ if page == "Home":
     total_products = sales_df["Description"].nunique()
     total_countries = sales_df["Country"].nunique()
 
+    st.subheader("Business Performance Overview")
+
+    def dashboard_card(label, value, accent):
+        st.markdown(f"""
+        <div style="
+            background:#171E2B;
+            border:1px solid #26364D;
+            border-left:4px solid {accent};
+            border-radius:12px;
+            padding:20px;
+            min-height:115px;
+            margin-bottom:12px;">
+            <p style="color:#94A3B8; font-size:14px; margin:0;">
+                {label}
+            </p>
+            <h2 style="color:{accent}; margin:10px 0 0 0;">
+                {value}
+            </h2>
+        </div>
+        """, unsafe_allow_html=True)
+
     col1, col2, col3 = st.columns(3)
 
-    col1.metric("Total Revenue", f"£{total_revenue:,.2f}")
-    col2.metric("Total Orders", f"{total_orders:,}")
-    col3.metric("Total Customers", f"{total_customers:,}")
+    with col1:
+        dashboard_card("TOTAL REVENUE", f"£{total_revenue:,.2f}", "#00D9FF")
+
+    with col2:
+        dashboard_card("TOTAL ORDERS", f"{total_orders:,}", "#3B82F6")
+
+    with col3:
+        dashboard_card("TOTAL CUSTOMERS", f"{total_customers:,}", "#A78BFA")
 
     col4, col5, col6 = st.columns(3)
 
-    col4.metric("Unique Products", f"{total_products:,}")
-    col5.metric("Countries", f"{total_countries:,}")
-    col6.metric("Recommendation Rules", f"{len(recommendation_df):,}")
+    with col4:
+        dashboard_card("UNIQUE PRODUCTS", f"{total_products:,}", "#22D3EE")
+
+    with col5:
+        dashboard_card("COUNTRIES", f"{total_countries:,}", "#38BDF8")
+
+    with col6:
+        dashboard_card(
+            "RECOMMENDATION RULES",
+            f"{len(recommendation_df):,}",
+            "#34D399"
+        )
 
     st.markdown("---")
 
     st.subheader("Project Modules")
 
-    st.write("""
-    1. Data Analysis
-    2. Sales Visualizations
-    3. Customer Segmentation using K-Means Clustering
-    4. Product Recommendations using Apriori Algorithm
-    5. Business Insights
-    6. Download Reports
-    """)
+    modules = [
+        ("📊", "Data Analysis", "Explore sales records and business performance."),
+        ("📈", "Sales Visualizations", "Understand revenue trends and product performance."),
+        ("👥", "Customer Segmentation", "Discover customer groups using K-Means clustering."),
+        ("🛍️", "Product Recommendations", "Discover product associations using Apriori."),
+        ("💡", "Business Insights", "Explore important business findings."),
+        ("📥", "Download Reports", "Export project analysis and reports.")
+    ]
+
+    for row_start in range(0, len(modules), 3):
+        cols = st.columns(3)
+
+        for col, module in zip(cols, modules[row_start:row_start + 3]):
+            icon, title, description = module
+
+            with col:
+                st.markdown(f"""
+                <div style="
+                    background:#171E2B;
+                    border:1px solid #26364D;
+                    border-radius:12px;
+                    padding:18px;
+                    min-height:145px;
+                    margin-bottom:15px;">
+                    <h2 style="margin:0;">{icon}</h2>
+                    <h4 style="color:#38BDF8;">{title}</h4>
+                    <p style="color:#CBD5E1; font-size:13px;">
+                        {description}
+                    </p>
+                </div>
+                """, unsafe_allow_html=True)
 
 
-# --------------------------------------------------
 # DATA ANALYSIS PAGE
 # --------------------------------------------------
 
 elif page == "Data Analysis":
 
-    st.title("📊 Data Analysis")
+    st.markdown("""
+        <div style="
+            background: linear-gradient(120deg, #101B35, #123B70);
+            padding: 28px;
+            border-radius: 16px;
+            margin-bottom: 25px;
+            border: 1px solid #2563EB;
+        ">
+            <h1 style="color: #FFFFFF; margin: 0;">
+                📊 Data Analysis
+            </h1>
+            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
+                Explore sales performance and business data.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
 
-    st.write("Explore sales records and business performance.")
+    # COUNTRY FILTER
+    st.markdown("### 🌍 Country Filter")
 
     available_countries = sorted(
         set(sales_df["Country"].dropna().unique().tolist()) | {"India"}
@@ -312,11 +472,8 @@ elif page == "Data Analysis":
     )
 
     if selected_country == "All Countries":
-
         filtered_df = sales_df.copy()
-
     else:
-
         filtered_df = sales_df[
             sales_df["Country"] == selected_country
         ].copy()
@@ -338,40 +495,133 @@ elif page == "Data Analysis":
         total_revenue = filtered_df["Revenue"].sum()
         total_orders = filtered_df["InvoiceNo"].nunique()
         total_products = filtered_df["Description"].nunique()
+        total_records = len(filtered_df)
 
-        col1, col2, col3 = st.columns(3)
+        # METRIC CARDS
+        st.markdown("### 📈 Business Performance")
 
-        col1.metric("Total Revenue", f"£{total_revenue:,.2f}")
-        col2.metric("Total Orders", f"{total_orders:,}")
-        col3.metric("Unique Products", f"{total_products:,}")
+        col1, col2, col3, col4 = st.columns(4)
 
-        st.markdown("---")
+        metrics = [
+            (col1, "TOTAL REVENUE", f"£{total_revenue:,.2f}", "#00D9FF"),
+            (col2, "TOTAL ORDERS", f"{total_orders:,}", "#60A5FA"),
+            (col3, "UNIQUE PRODUCTS", f"{total_products:,}", "#A78BFA"),
+            (col4, "TOTAL RECORDS", f"{total_records:,}", "#34D399")
+        ]
 
-        st.subheader("Sales Dataset Preview")
+        for column, label, value, accent in metrics:
+            with column:
+                st.markdown(f"""
+                    <div style="
+                        background: #171E2B;
+                        padding: 20px 15px;
+                        border-radius: 13px;
+                        border: 1px solid #29364A;
+                        border-top: 3px solid {accent};
+                        min-height: 115px;
+                    ">
+                        <p style="
+                            color: #94A3B8;
+                            font-size: 11px;
+                            font-weight: 700;
+                            margin: 0;
+                        ">{label}</p>
+                        <h2 style="
+                            color: #F8FAFC;
+                            font-size: 23px;
+                            margin: 12px 0 0 0;
+                        ">{value}</h2>
+                    </div>
+                """, unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # DATASET PREVIEW
+        st.markdown("### 📋 Sales Dataset Preview")
+
+        st.caption(
+            f"Showing the first 20 records from "
+            f"{len(filtered_df):,} filtered records."
+        )
 
         st.dataframe(
             filtered_df.head(20),
-            use_container_width=True
+            use_container_width=True,
+            hide_index=True
         )
 
-        st.subheader("Dataset Information")
+        # DATASET INFORMATION
+        st.markdown("### 🗂️ Dataset Information")
 
-        st.write("Total Records:", f"{len(filtered_df):,}")
-        st.write("Total Columns:", len(filtered_df.columns))
+        info_col1, info_col2 = st.columns(2)
 
-        st.write("Available Columns:")
-        st.write(", ".join(filtered_df.columns))
+        with info_col1:
+            st.markdown(f"""
+                <div style="
+                    background: #171E2B;
+                    padding: 20px;
+                    border-radius: 12px;
+                    border: 1px solid #29364A;
+                ">
+                    <p style="color: #94A3B8; margin: 0;">
+                        TOTAL RECORDS
+                    </p>
+                    <h2 style="color: #00D9FF; margin: 8px 0;">
+                        {len(filtered_df):,}
+                    </h2>
+                </div>
+            """, unsafe_allow_html=True)
 
+        with info_col2:
+            st.markdown(f"""
+                <div style="
+                    background: #171E2B;
+                    padding: 20px;
+                    border-radius: 12px;
+                    border: 1px solid #29364A;
+                ">
+                    <p style="color: #94A3B8; margin: 0;">
+                        TOTAL COLUMNS
+                    </p>
+                    <h2 style="color: #00D9FF; margin: 8px 0;">
+                        {len(filtered_df.columns)}
+                    </h2>
+                </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("#### Available Columns")
+
+        st.code(
+            " | ".join(filtered_df.columns),
+            language="text"
+        )
 
 # --------------------------------------------------
+
+
 # VISUALIZATIONS PAGE
 # --------------------------------------------------
 
 elif page == "Visualizations":
 
-    st.title("📈 Sales Visualizations")
+    st.markdown("""
+        <div style="
+            background: linear-gradient(120deg, #101B35, #123B70);
+            padding: 28px;
+            border-radius: 16px;
+            margin-bottom: 25px;
+            border: 1px solid #2563EB;
+        ">
+            <h1 style="color: #FFFFFF; margin: 0;">
+                📈 Sales Visualizations
+            </h1>
+            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
+                Understand business performance through interactive charts.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
 
-    st.subheader("Monthly Revenue Analysis")
+    st.markdown("### 📊 Monthly Revenue Analysis")
 
     monthly_revenue = (
         sales_df.groupby("YearMonth")["Revenue"]
@@ -379,11 +629,51 @@ elif page == "Visualizations":
         .sort_index()
     )
 
-    st.line_chart(monthly_revenue)
+    chart_col1, chart_col2 = st.columns([3, 1])
+
+    with chart_col1:
+        st.markdown("""
+            <div style="
+                background: #171E2B;
+                padding: 15px;
+                border-radius: 12px;
+                border: 1px solid #29364A;
+            ">
+                <p style="color: #00D9FF; font-weight: 600;">
+                    Monthly Revenue Trend
+                </p>
+            </div>
+        """, unsafe_allow_html=True)
+
+        st.line_chart(
+            monthly_revenue,
+            color="#00D9FF",
+            use_container_width=True
+        )
+
+    with chart_col2:
+        st.markdown("""
+            <div style="
+                background: #171E2B;
+                padding: 18px;
+                border-radius: 12px;
+                border: 1px solid #29364A;
+            ">
+                <p style="color: #94A3B8; font-size: 12px;">
+                    TOTAL REVENUE
+                </p>
+                <h2 style="color: #00D9FF;">
+                    £{:,.0f}
+                </h2>
+                <p style="color: #94A3B8; font-size: 12px;">
+                    Across all months
+                </p>
+            </div>
+        """.format(monthly_revenue.sum()), unsafe_allow_html=True)
 
     st.markdown("---")
 
-    st.subheader("Top 10 Best-Selling Products")
+    st.markdown("### 🏆 Top 10 Best-Selling Products")
 
     top_products = (
         sales_df.groupby("Description")["Quantity"]
@@ -392,11 +682,28 @@ elif page == "Visualizations":
         .head(10)
     )
 
-    st.bar_chart(top_products)
+    st.markdown("""
+        <div style="
+            background: #171E2B;
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #29364A;
+        ">
+            <p style="color: #60A5FA; font-weight: 600;">
+                Products Ranked by Quantity Sold
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    st.bar_chart(
+        top_products,
+        color="#3B82F6",
+        use_container_width=True
+    )
 
     st.markdown("---")
 
-    st.subheader("Top 10 Countries by Revenue")
+    st.markdown("### 🌍 Top 10 Countries by Revenue")
 
     top_countries = (
         sales_df.groupby("Country")["Revenue"]
@@ -405,20 +712,55 @@ elif page == "Visualizations":
         .head(10)
     )
 
-    st.bar_chart(top_countries)
+    st.markdown("""
+        <div style="
+            background: #171E2B;
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #29364A;
+        ">
+            <p style="color: #00D9FF; font-weight: 600;">
+                Countries Ranked by Revenue
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
 
+    st.bar_chart(
+        top_countries,
+        color="#00D9FF",
+        use_container_width=True
+    )
 
 # --------------------------------------------------
+
+
 # CUSTOMER SEGMENTATION PAGE
 # --------------------------------------------------
 
 elif page == "Customer Segmentation":
 
-    st.title("👥 Customer Segmentation")
+    st.markdown("""
+        <div style="
+            background: linear-gradient(120deg, #101B35, #123B70);
+            padding: 28px;
+            border-radius: 16px;
+            margin-bottom: 25px;
+            border: 1px solid #2563EB;
+        ">
+            <h1 style="color: #FFFFFF; margin: 0;">
+                👥 Customer Segmentation
+            </h1>
+            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
+                Discover customer groups using Machine Learning and K-Means.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
 
-    st.write(
-        "Customers are grouped into different segments "
-        "using the K-Means clustering algorithm."
+    st.markdown("### 🧠 Understanding Customer Groups")
+
+    st.info(
+        "The K-Means clustering algorithm groups customers "
+        "based on their purchasing behaviour."
     )
 
     if "Customer_Segment" not in customer_df.columns:
@@ -432,46 +774,156 @@ elif page == "Customer Segmentation":
             .value_counts()
         )
 
-        st.subheader("Customer Segment Distribution")
-
-        st.bar_chart(segment_counts)
-
-        st.markdown("---")
-
-        st.subheader("Customer Segment Details")
-
         total_customers = len(customer_df)
+        total_segments = len(segment_counts)
 
-        for segment, count in segment_counts.items():
+        # SUMMARY METRICS
+        st.markdown("### 📊 Segmentation Overview")
 
-            percentage = count / total_customers * 100
+        col1, col2, col3 = st.columns(3)
 
-            st.write(
-                f"**{segment}:** {count:,} customers "
-                f"({percentage:.2f}%)"
-            )
+        metrics = [
+            (col1, "TOTAL CUSTOMERS", f"{total_customers:,}", "#00D9FF"),
+            (col2, "CUSTOMER SEGMENTS", f"{total_segments:,}", "#60A5FA"),
+            (col3, "LARGEST SEGMENT", f"{segment_counts.max():,}", "#34D399")
+        ]
+
+        for column, label, value, accent in metrics:
+            with column:
+                st.markdown(f"""
+                    <div style="
+                        background: #171E2B;
+                        padding: 20px;
+                        border-radius: 13px;
+                        border: 1px solid #29364A;
+                        border-top: 3px solid {accent};
+                    ">
+                        <p style="
+                            color: #94A3B8;
+                            font-size: 11px;
+                            font-weight: 700;
+                            margin: 0;
+                        ">{label}</p>
+                        <h2 style="
+                            color: #F8FAFC;
+                            margin: 12px 0 0 0;
+                        ">{value}</h2>
+                    </div>
+                """, unsafe_allow_html=True)
 
         st.markdown("---")
 
-        st.subheader("Customer Segmentation Dataset")
+        # SEGMENT DISTRIBUTION
+        st.markdown("### 📈 Customer Segment Distribution")
 
-        st.dataframe(
-            customer_df,
+        st.caption(
+            "Number of customers belonging to each segment."
+        )
+
+        st.bar_chart(
+            segment_counts,
+            color="#00D9FF",
             use_container_width=True
         )
 
+        st.markdown("---")
+
+        # SEGMENT DETAILS
+        st.markdown("### 🎯 Customer Segment Details")
+
+        for segment, count in segment_counts.items():
+
+            percentage = (
+                count / total_customers * 100
+                if total_customers else 0
+            )
+
+            st.markdown(f"""
+                <div style="
+                    background: #171E2B;
+                    padding: 16px 20px;
+                    border-radius: 12px;
+                    border: 1px solid #29364A;
+                    margin-bottom: 12px;
+                ">
+                    <div style="
+                        display: flex;
+                        justify-content: space-between;
+                        gap: 12px;
+                        flex-wrap: wrap;
+                    ">
+                        <span style="
+                            color: #F8FAFC;
+                            font-weight: 600;
+                        ">{segment}</span>
+                        <span style="
+                            color: #00D9FF;
+                            font-weight: 600;
+                        ">{count:,} customers ({percentage:.2f}%)</span>
+                    </div>
+                    <div style="
+                        background: #29364A;
+                        height: 8px;
+                        border-radius: 8px;
+                        margin-top: 12px;
+                        overflow: hidden;
+                    ">
+                        <div style="
+                            background: linear-gradient(90deg, #2563EB, #00D9FF);
+                            width: {percentage:.2f}%;
+                            height: 8px;
+                            border-radius: 8px;
+                        "></div>
+                    </div>
+                </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("---")
+
+        # CUSTOMER DATASET
+        st.markdown("### 📋 Customer Segmentation Dataset")
+
+        st.caption(
+            f"Complete customer dataset containing "
+            f"{len(customer_df):,} records."
+        )
+
+        st.dataframe(
+            customer_df,
+            use_container_width=True,
+            hide_index=True
+        )
 
 # --------------------------------------------------
+
+
 # PRODUCT RECOMMENDATIONS PAGE
 # --------------------------------------------------
 
 elif page == "Product Recommendations":
 
-    st.title("🛍️ Product Recommendations")
+    st.markdown("""
+        <div style="
+            background: linear-gradient(120deg, #101B35, #123B70);
+            padding: 28px;
+            border-radius: 16px;
+            margin-bottom: 25px;
+            border: 1px solid #2563EB;
+        ">
+            <h1 style="color: #FFFFFF; margin: 0;">
+                🛍️ Product Recommendations
+            </h1>
+            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
+                Discover products frequently purchased together using Apriori.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
 
-    st.write(
-        "Find products that customers frequently purchase together "
-        "using the Apriori association rule algorithm."
+    st.markdown("### 🧠 Intelligent Product Suggestions")
+
+    st.info(
+        "Select a product to discover related products using "
+        "association rules generated by the Apriori algorithm."
     )
 
     required_columns = [
@@ -497,12 +949,17 @@ elif page == "Product Recommendations":
             .tolist()
         )
 
+        st.markdown("### 🔍 Select Your Product")
+
         selected_product = st.selectbox(
-            "Select a Product",
+            "Choose a product",
             product_list
         )
 
-        if st.button("Get Recommendations"):
+        if st.button(
+            "✨ Get Recommendations",
+            use_container_width=True
+        ):
 
             results = recommendation_df[
                 recommendation_df["Product"] == selected_product
@@ -526,6 +983,93 @@ elif page == "Product Recommendations":
             else:
 
                 st.success("Recommended products found!")
+
+                # RECOMMENDATION SUMMARY
+                st.markdown("### 📊 Recommendation Summary")
+
+                col1, col2, col3 = st.columns(3)
+
+                best_confidence = results["confidence"].max() * 100
+                best_lift = results["lift"].max()
+
+                metrics = [
+                    (col1, "PRODUCT SELECTED", "1", "#00D9FF"),
+                    (col2, "RECOMMENDATIONS FOUND", str(len(results)), "#60A5FA"),
+                    (col3, "BEST CONFIDENCE", f"{best_confidence:.2f}%", "#34D399")
+                ]
+
+                for column, label, value, accent in metrics:
+                    with column:
+                        st.markdown(f"""
+                            <div style="
+                                background: #171E2B;
+                                padding: 18px;
+                                border-radius: 12px;
+                                border: 1px solid #29364A;
+                                border-top: 3px solid {accent};
+                            ">
+                                <p style="
+                                    color: #94A3B8;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    margin: 0;
+                                ">{label}</p>
+                                <h2 style="
+                                    color: #F8FAFC;
+                                    margin: 10px 0 0 0;
+                                ">{value}</h2>
+                            </div>
+                        """, unsafe_allow_html=True)
+
+                st.markdown("---")
+
+                # RECOMMENDATION CARDS
+                st.markdown("### 🎯 Recommended Products")
+
+                for index, (_, row) in enumerate(results.iterrows(), 1):
+
+                    confidence = row["confidence"] * 100
+                    lift = row["lift"]
+
+                    st.markdown(f"""
+                        <div style="
+                            background: #171E2B;
+                            padding: 20px;
+                            border-radius: 13px;
+                            border: 1px solid #29364A;
+                            border-left: 4px solid #00D9FF;
+                            margin-bottom: 14px;
+                        ">
+                            <h4 style="
+                                color: #00D9FF;
+                                margin: 0 0 12px 0;
+                            ">
+                                Recommendation #{index}
+                            </h4>
+                            <p style="
+                                color: #F8FAFC;
+                                font-size: 17px;
+                                font-weight: 600;
+                                margin: 0 0 15px 0;
+                            ">
+                                {row["Recommended_Product"]}
+                            </p>
+                            <span style="
+                                color: #60A5FA;
+                                margin-right: 25px;
+                            ">
+                                Confidence: {confidence:.2f}%
+                            </span>
+                            <span style="color: #34D399;">
+                                Lift: {lift:.2f}
+                            </span>
+                        </div>
+                    """, unsafe_allow_html=True)
+
+                st.markdown("---")
+
+                # RECOMMENDATION TABLE
+                st.markdown("### 📋 Recommendation Details")
 
                 display_results = results[
                     [
@@ -551,22 +1095,36 @@ elif page == "Product Recommendations":
 
                 st.dataframe(
                     display_results,
-                    use_container_width=True
+                    use_container_width=True,
+                    hide_index=True
                 )
 
-
 # --------------------------------------------------
+
+
 # BUSINESS INSIGHTS PAGE
 # --------------------------------------------------
 
 elif page == "Business Insights":
 
-    st.title("💡 Business Insights")
+    st.markdown("""
+        <div style="
+            background: linear-gradient(120deg, #101B35, #123B70);
+            padding: 28px;
+            border-radius: 16px;
+            margin-bottom: 25px;
+            border: 1px solid #2563EB;
+        ">
+            <h1 style="color: #FFFFFF; margin: 0;">
+                💡 Business Insights
+            </h1>
+            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
+                Transform sales data into meaningful business decisions.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
 
-    st.write(
-        "Important business findings generated from the sales dataset."
-    )
-
+    # BUSINESS CALCULATIONS
     top_product = (
         sales_df.groupby("Description")["Quantity"]
         .sum()
@@ -586,7 +1144,6 @@ elif page == "Business Insights":
     )
 
     total_revenue = sales_df["Revenue"].sum()
-
     total_orders = sales_df["InvoiceNo"].nunique()
 
     average_order_value = (
@@ -594,81 +1151,322 @@ elif page == "Business Insights":
         if total_orders > 0 else 0
     )
 
-    col1, col2 = st.columns(2)
+    # KPI CARDS
+    st.markdown("### 📊 Business Performance Overview")
 
-    col1.metric("Total Revenue", f"£{total_revenue:,.2f}")
+    col1, col2, col3 = st.columns(3)
 
-    col2.metric("Average Order Value", f"£{average_order_value:,.2f}")
+    metrics = [
+        (col1, "TOTAL REVENUE", f"£{total_revenue:,.2f}", "#00D9FF"),
+        (col2, "TOTAL ORDERS", f"{total_orders:,}", "#60A5FA"),
+        (col3, "AVERAGE ORDER VALUE", f"£{average_order_value:,.2f}", "#34D399")
+    ]
+
+    for column, label, value, accent in metrics:
+        with column:
+            st.markdown(f"""
+                <div style="
+                    background: #171E2B;
+                    padding: 20px;
+                    border-radius: 13px;
+                    border: 1px solid #29364A;
+                    border-top: 3px solid {accent};
+                    min-height: 115px;
+                ">
+                    <p style="
+                        color: #94A3B8;
+                        font-size: 11px;
+                        font-weight: 700;
+                        margin: 0;
+                    ">{label}</p>
+                    <h2 style="
+                        color: #F8FAFC;
+                        font-size: 23px;
+                        margin: 12px 0 0 0;
+                    ">{value}</h2>
+                </div>
+            """, unsafe_allow_html=True)
 
     st.markdown("---")
 
-    st.subheader("Important Business Findings")
+    # KEY BUSINESS FINDINGS
+    st.markdown("### 🏆 Important Business Findings")
 
-    st.write("🏆 **Top-Selling Product:**", top_product)
+    finding_col1, finding_col2 = st.columns(2)
 
-    st.write("🌍 **Highest Revenue Country:**", top_country)
+    with finding_col1:
+        st.markdown(f"""
+            <div style="
+                background: #171E2B;
+                padding: 22px;
+                border-radius: 13px;
+                border: 1px solid #29364A;
+                border-left: 4px solid #00D9FF;
+                margin-bottom: 15px;
+            ">
+                <p style="color: #94A3B8; margin: 0;">
+                    🏆 TOP-SELLING PRODUCT
+                </p>
+                <h3 style="color: #F8FAFC; margin-bottom: 0;">
+                    {top_product}
+                </h3>
+            </div>
+        """, unsafe_allow_html=True)
 
-    st.write("📅 **Best Revenue Month:**", best_month)
+        st.markdown(f"""
+            <div style="
+                background: #171E2B;
+                padding: 22px;
+                border-radius: 13px;
+                border: 1px solid #29364A;
+                border-left: 4px solid #60A5FA;
+            ">
+                <p style="color: #94A3B8; margin: 0;">
+                    🌍 HIGHEST REVENUE COUNTRY
+                </p>
+                <h3 style="color: #F8FAFC; margin-bottom: 0;">
+                    {top_country}
+                </h3>
+            </div>
+        """, unsafe_allow_html=True)
+
+    with finding_col2:
+        st.markdown(f"""
+            <div style="
+                background: #171E2B;
+                padding: 22px;
+                border-radius: 13px;
+                border: 1px solid #29364A;
+                border-left: 4px solid #34D399;
+                margin-bottom: 15px;
+            ">
+                <p style="color: #94A3B8; margin: 0;">
+                    📅 BEST REVENUE MONTH
+                </p>
+                <h3 style="color: #F8FAFC; margin-bottom: 0;">
+                    {best_month}
+                </h3>
+            </div>
+        """, unsafe_allow_html=True)
+
+        st.markdown("""
+            <div style="
+                background: #171E2B;
+                padding: 22px;
+                border-radius: 13px;
+                border: 1px solid #29364A;
+            ">
+                <p style="color: #94A3B8; margin: 0;">
+                    🤖 ANALYTICS APPROACH
+                </p>
+                <h3 style="color: #F8FAFC; margin-bottom: 0;">
+                    Data-Driven Decisions
+                </h3>
+            </div>
+        """, unsafe_allow_html=True)
 
     st.markdown("---")
 
-    st.subheader("Business Recommendations")
+    # BUSINESS RECOMMENDATIONS
+    st.markdown("### 🚀 Business Recommendations")
 
-    st.write("""
-    1. Focus on promoting the best-selling products.
-    2. Provide special offers to at-risk customers.
-    3. Reward loyal customers with discounts and loyalty programs.
-    4. Use product recommendations to increase cross-selling.
-    5. Focus marketing campaigns on high-revenue countries.
-    6. Analyse monthly sales trends to improve business planning.
-    """)
+    recommendations = [
+        ("01", "Promote Best-Selling Products",
+         "Focus marketing campaigns on products with strong sales performance."),
+        ("02", "Retain At-Risk Customers",
+         "Provide special offers and personalised campaigns to encourage repeat purchases."),
+        ("03", "Reward Loyal Customers",
+         "Introduce discounts and loyalty programmes for valuable customers."),
+        ("04", "Improve Cross-Selling",
+         "Use product recommendations to suggest complementary products."),
+        ("05", "Target High-Revenue Countries",
+         "Focus marketing campaigns on countries generating higher revenue."),
+        ("06", "Analyse Monthly Sales Trends",
+         "Use monthly revenue patterns to improve business planning and inventory decisions.")
+    ]
 
+    for number, title, description in recommendations:
+
+        st.markdown(f"""
+            <div style="
+                background: #171E2B;
+                padding: 17px 20px;
+                border-radius: 12px;
+                border: 1px solid #29364A;
+                margin-bottom: 12px;
+                display: flex;
+                gap: 15px;
+                align-items: flex-start;
+            ">
+                <div style="
+                    background: #1D4ED8;
+                    color: #FFFFFF;
+                    padding: 9px 12px;
+                    border-radius: 8px;
+                    font-weight: 700;
+                ">{number}</div>
+                <div>
+                    <h4 style="
+                        color: #00D9FF;
+                        margin: 0 0 6px 0;
+                    ">{title}</h4>
+                    <p style="
+                        color: #CBD5E1;
+                        margin: 0;
+                    ">{description}</p>
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
 
 # --------------------------------------------------
+
+
 # DOWNLOAD REPORTS PAGE
 # --------------------------------------------------
 
 elif page == "Download Reports":
 
-    st.title("📥 Download Reports")
+    st.markdown("""
+        <div style="
+            background: linear-gradient(120deg, #101B35, #123B70);
+            padding: 28px;
+            border-radius: 16px;
+            margin-bottom: 25px;
+            border: 1px solid #2563EB;
+        ">
+            <h1 style="color: #FFFFFF; margin: 0;">
+                📥 Download Reports
+            </h1>
+            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
+                Download your business datasets and machine learning reports.
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
 
-    st.write("Download the project datasets as CSV reports.")
+    st.markdown("### 📂 Available Project Reports")
+
+    st.info(
+        "Choose a report below to download the corresponding dataset "
+        "in CSV format."
+    )
+
+    report_col1, report_col2, report_col3 = st.columns(3)
+
+    with report_col1:
+
+        st.markdown("""
+            <div style="
+                background: #171E2B;
+                padding: 22px;
+                border-radius: 14px;
+                border: 1px solid #29364A;
+                border-top: 4px solid #00D9FF;
+                min-height: 170px;
+            ">
+                <h2 style="color: #00D9FF;">📊</h2>
+                <h3 style="color: #F8FAFC;">Sales Dataset</h3>
+                <p style="color: #94A3B8;">
+                    Complete sales transaction records.
+                </p>
+            </div>
+        """, unsafe_allow_html=True)
+
+        st.download_button(
+            label="⬇ Download Sales Dataset",
+            data=sales_df.to_csv(index=False).encode("utf-8"),
+            file_name="final_business_dataset.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+    with report_col2:
+
+        st.markdown("""
+            <div style="
+                background: #171E2B;
+                padding: 22px;
+                border-radius: 14px;
+                border: 1px solid #29364A;
+                border-top: 4px solid #60A5FA;
+                min-height: 170px;
+            ">
+                <h2 style="color: #60A5FA;">👥</h2>
+                <h3 style="color: #F8FAFC;">Customer Segments</h3>
+                <p style="color: #94A3B8;">
+                    Customer segmentation and clustering results.
+                </p>
+            </div>
+        """, unsafe_allow_html=True)
+
+        st.download_button(
+            label="⬇ Download Customer Segments",
+            data=customer_df.to_csv(index=False).encode("utf-8"),
+            file_name="customer_segments.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+    with report_col3:
+
+        st.markdown("""
+            <div style="
+                background: #171E2B;
+                padding: 22px;
+                border-radius: 14px;
+                border: 1px solid #29364A;
+                border-top: 4px solid #34D399;
+                min-height: 170px;
+            ">
+                <h2 style="color: #34D399;">🛍️</h2>
+                <h3 style="color: #F8FAFC;">Product Recommendations</h3>
+                <p style="color: #94A3B8;">
+                    Apriori product association rule results.
+                </p>
+            </div>
+        """, unsafe_allow_html=True)
+
+        st.download_button(
+            label="⬇ Download Recommendations",
+            data=recommendation_df.to_csv(index=False).encode("utf-8"),
+            file_name="product_recommendations.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
 
     st.markdown("---")
 
-    st.subheader("Sales Dataset")
+    st.markdown("### 📋 Report Summary")
 
-    st.download_button(
-        label="Download Sales Dataset",
-        data=sales_df.to_csv(index=False).encode("utf-8"),
-        file_name="final_business_dataset.csv",
-        mime="text/csv"
-    )
+    summary_col1, summary_col2, summary_col3 = st.columns(3)
 
-    st.markdown("---")
+    summary = [
+        (summary_col1, "SALES RECORDS", f"{len(sales_df):,}"),
+        (summary_col2, "CUSTOMER RECORDS", f"{len(customer_df):,}"),
+        (summary_col3, "RECOMMENDATION RULES", f"{len(recommendation_df):,}")
+    ]
 
-    st.subheader("Customer Segmentation Report")
-
-    st.download_button(
-        label="Download Customer Segments",
-        data=customer_df.to_csv(index=False).encode("utf-8"),
-        file_name="customer_segments.csv",
-        mime="text/csv"
-    )
-
-    st.markdown("---")
-
-    st.subheader("Product Recommendation Report")
-
-    st.download_button(
-        label="Download Product Recommendations",
-        data=recommendation_df.to_csv(index=False).encode("utf-8"),
-        file_name="product_recommendations.csv",
-        mime="text/csv"
-    )
-
+    for column, label, value in summary:
+        with column:
+            st.markdown(f"""
+                <div style="
+                    background: #171E2B;
+                    padding: 18px;
+                    border-radius: 12px;
+                    border: 1px solid #29364A;
+                ">
+                    <p style="
+                        color: #94A3B8;
+                        font-size: 11px;
+                        font-weight: 700;
+                    ">{label}</p>
+                    <h2 style="color: #00D9FF; margin: 0;">
+                        {value}
+                    </h2>
+                </div>
+            """, unsafe_allow_html=True)
 
 # --------------------------------------------------
+
 # FOOTER
 # --------------------------------------------------
 

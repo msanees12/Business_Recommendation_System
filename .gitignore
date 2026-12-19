@@ -1,5 +1,16 @@
-
+# Protect login credentials
 .streamlit/secrets.toml
+
+# Python temporary files
 __pycache__/
 *.py[cod]
+.ipynb_checkpoints/
+
+# Environment files
 .env
+
+# Application logs
+streamlit_log.txt
+
+# Local backup files
+app_before_*.py
