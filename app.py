@@ -14,115 +14,136 @@ st.set_page_config(
 )
 
 # --------------------------------------------------
-# SKY BLUE AND OLIVE GREEN THEME
+# MODERN BLUE AND WHITE THEME
 # --------------------------------------------------
 
 st.markdown("""
 <style>
-
-/* Main background */
 .stApp {
-    background-color: #87CEEB;
-    color: #556B2F;
+    background-color: #F5F8FC;
+    color: #183153;
 }
-
-/* All general text */
-.stApp p,
-.stApp label,
-.stApp span,
-.stApp li,
-.stApp div,
-.stApp small {
-    color: #556B2F;
-}
-
-/* Headings */
 h1, h2, h3, h4, h5, h6 {
-    color: #556B2F !important;
+    color: #123B66 !important;
 }
-
-/* Sidebar */
 [data-testid="stSidebar"] {
-    background-color: #6CB6D8;
+    background-color: #E8F1FB;
 }
-
-[data-testid="stSidebar"] * {
-    color: #556B2F !important;
-}
-
-/* Metric cards */
 [data-testid="stMetric"] {
-    background-color: #BDE6F5;
-    border: 1px solid #6CB6D8;
+    background: #FFFFFF;
+    border: 1px solid #D5E2F0;
     padding: 18px;
     border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(18, 59, 102, 0.05);
 }
-
-[data-testid="stMetricLabel"] {
-    color: #556B2F !important;
-}
-
-[data-testid="stMetricValue"] {
-    color: #556B2F !important;
-}
-
-/* Buttons */
-.stButton > button {
-    background-color: #BDE6F5;
-    color: #556B2F !important;
-    border: 1px solid #556B2F;
+.stButton > button, .stDownloadButton > button {
+    background: #1769AA;
+    color: white !important;
+    border: 1px solid #1769AA;
     border-radius: 8px;
-    font-weight: bold;
+    font-weight: 600;
 }
-
-.stButton > button:hover {
-    background-color: #6CB6D8;
-    color: #3D5221 !important;
-    border: 1px solid #3D5221;
+.stButton > button:hover, .stDownloadButton > button:hover {
+    background: #0F4C81;
+    border-color: #0F4C81;
 }
-
-/* Download buttons */
-.stDownloadButton > button {
-    background-color: #BDE6F5;
-    color: #556B2F !important;
-    border: 1px solid #556B2F;
-    border-radius: 8px;
-    font-weight: bold;
-}
-
-/* Input fields */
 input, textarea {
-    background-color: #EAF8FD !important;
-    color: #556B2F !important;
+    background-color: #FFFFFF !important;
+    color: #183153 !important;
 }
-
-/* Dropdown */
 [data-baseweb="select"] > div {
-    background-color: #EAF8FD !important;
-    color: #556B2F !important;
+    background-color: #FFFFFF !important;
+    color: #183153 !important;
 }
-
-/* Data tables */
 [data-testid="stDataFrame"] {
-    background-color: #EAF8FD;
+    background: #FFFFFF;
 }
-
-/* Alerts */
 [data-testid="stAlert"] {
-    color: #556B2F !important;
+    border-radius: 10px;
 }
-
-/* Charts */
-[data-testid="stVegaLiteChart"] text {
-    fill: #556B2F !important;
-}
-
-hr {
-    border-color: #6CB6D8;
-}
-
 </style>
 """, unsafe_allow_html=True)
+
+
+# --------------------------------------------------
+# LOGIN AND ROLE AUTHENTICATION
+# --------------------------------------------------
+
+import hashlib
+import hmac
+
+
+def verify_password(password: str, salt_hex: str, expected_hash: str) -> bool:
+    """Verify a password against its PBKDF2-SHA256 hash in Streamlit Secrets."""
+    try:
+        calculated_hash = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            bytes.fromhex(salt_hex),
+            310000
+        ).hex()
+        return hmac.compare_digest(calculated_hash, expected_hash)
+    except (ValueError, TypeError):
+        return False
+
+
+def authenticate(username: str, password: str):
+    """Return the user's role when credentials are valid; otherwise None."""
+    for role in ("admin", "user"):
+        try:
+            account = st.secrets["auth"][role]
+            if (
+                username == account["username"]
+                and verify_password(
+                    password,
+                    account["salt"],
+                    account["password_hash"]
+                )
+            ):
+                return role
+        except (KeyError, TypeError):
+            continue
+    return None
+
+
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
+if "username" not in st.session_state:
+    st.session_state.username = ""
+if "role" not in st.session_state:
+    st.session_state.role = ""
+
+
+if not st.session_state.authenticated:
+    st.markdown(
+        "<h1 style='text-align:center;color:#123B66;'>Business Recommendation System</h1>",
+        unsafe_allow_html=True
+    )
+    st.markdown(
+        "<p style='text-align:center;color:#52677F;'>Please sign in to continue to the business dashboard.</p>",
+        unsafe_allow_html=True
+    )
+
+    left, center, right = st.columns([1, 1.4, 1])
+    with center:
+        with st.container(border=True):
+            st.subheader("Welcome back")
+            with st.form("login_form"):
+                login_username = st.text_input("Username")
+                login_password = st.text_input("Password", type="password")
+                submitted = st.form_submit_button("Sign in", use_container_width=True)
+
+            if submitted:
+                role = authenticate(login_username.strip(), login_password)
+                if role:
+                    st.session_state.authenticated = True
+                    st.session_state.username = login_username.strip()
+                    st.session_state.role = role
+                    st.rerun()
+                else:
+                    st.error("Incorrect username or password. Please try again.")
+
+    st.stop()
 
 
 # --------------------------------------------------
@@ -179,6 +200,15 @@ except Exception as e:
 
 st.sidebar.title("📊 Business Dashboard")
 
+st.sidebar.markdown(f"**Signed in:** {st.session_state.username}")
+st.sidebar.caption(f"Role: {st.session_state.role.title()}")
+
+if st.sidebar.button("Log out", use_container_width=True):
+    st.session_state.authenticated = False
+    st.session_state.username = ""
+    st.session_state.role = ""
+    st.rerun()
+
 st.sidebar.markdown("---")
 
 page = st.sidebar.radio(
@@ -216,7 +246,7 @@ if page == "Home":
     st.markdown("""
     <div style="
         background-color: #BDE6F5;
-        color: #556B2F;
+        color: #123B66;
         padding: 18px;
         border-radius: 10px;
         border: 2px solid #6CB6D8;
@@ -647,7 +677,7 @@ st.markdown("---")
 st.markdown("""
 <div style="
     text-align: center;
-    color: #556B2F;
+    color: #123B66;
     font-weight: bold;
     padding: 10px;
 ">
