@@ -312,6 +312,96 @@ st.sidebar.info(
 # HOME PAGE
 # ==========================================
 
+# ==========================================
+# PDF REPORT GENERATOR
+# ==========================================
+
+def build_analysis_pdf(data, product_sales, segment_report, rules_report, score):
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.pagesizes import A4
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether
+    from reportlab.graphics.shapes import Drawing, Rect, String
+    from xml.sax.saxutils import escape
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=40, leftMargin=40,
+                            topMargin=40, bottomMargin=40)
+    styles = getSampleStyleSheet()
+    story = []
+
+    def paragraph(value, style="BodyText"):
+        return Paragraph(escape(str(value)), styles[style])
+
+    def table(rows, widths=None):
+        cells = [[paragraph(cell) for cell in row] for row in rows]
+        t = Table(cells, colWidths=widths, repeatRows=1, hAlign="LEFT")
+        t.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#DCEAF7")),
+            ("GRID", (0, 0), (-1, -1), 0.4, colors.lightgrey),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        return t
+
+    revenue = float(data["Revenue"].sum())
+    units = float(data["Quantity"].sum())
+    story.append(paragraph("Business Analysis Report", "Title"))
+    story.append(paragraph("Real-Time Data Analyzer | Machine Learning Project"))
+    story.append(Spacer(1, 12))
+    story.append(paragraph("Business Summary", "Heading2"))
+    story.append(table([
+        ["Metric", "Value"],
+        ["Total revenue (GBP)", f"£{revenue:,.2f}"],
+        ["Total units", f"{units:,.0f}"],
+        ["Unique products", str(data["Description"].nunique())],
+        ["Silhouette score", f"{score:.3f}" if score is not None else "Unavailable"],
+    ], [250, 230]))
+    story.append(Spacer(1, 12))
+    story.append(paragraph("Top Products by Revenue", "Heading2"))
+    top = product_sales.sort_values(ascending=False).head(8)
+    if not top.empty:
+        # A compact bar chart, using positive revenue for bar lengths.
+        chart = Drawing(480, 26 * len(top) + 15)
+        maximum = max(float(top.max()), 0)
+        for i, (name, value) in enumerate(top.items()):
+            y = 26 * (len(top) - i - 1) + 5
+            label = str(name)
+            if len(label) > 27:
+                label = label[:24] + "..."
+            chart.add(String(0, y + 5, label, fontSize=8))
+            width = 220 * max(float(value), 0) / maximum if maximum else 0
+            chart.add(Rect(160, y, width, 14, fillColor=colors.HexColor("#1769AA"), strokeColor=None))
+            chart.add(String(385, y + 4, f"£{value:,.2f}", fontSize=8))
+        story.append(chart)
+    else:
+        story.append(paragraph("No product sales available."))
+    story.append(paragraph("Business Insights", "Heading2"))
+    if not top.empty:
+        story.append(paragraph(f"Highest revenue product: {top.index[0]}"))
+    story.append(paragraph("Review high-revenue products for promotion and use association rules for cross-selling."))
+    story.append(paragraph("Customer Segmentation (K-Means)", "Heading2"))
+    if segment_report is not None and "Cluster" in segment_report:
+        counts = segment_report["Cluster"].value_counts().sort_index()
+        story.append(table([["Cluster", "Customers"]] + [[str(k), str(v)] for k, v in counts.items()], [240, 240]))
+        story.append(paragraph("Cluster numbers are labels, not customer rankings. Silhouette score measures clustering quality, not accuracy."))
+    else:
+        story.append(paragraph("Segmentation unavailable for this dataset."))
+    story.append(paragraph("Product Recommendations (Apriori)", "Heading2"))
+    if rules_report is not None and not rules_report.empty:
+        rows = [["Product", "Recommended product", "Confidence", "Lift"]]
+        for _, r in rules_report.head(10).iterrows():
+            rows.append([r["Product"], r["Recommended_Product"],
+                         f'{r["Confidence (%)"]:.1f}%', f'{r["Lift"]:.2f}'])
+        story.append(table(rows, [150, 150, 90, 90]))
+        story.append(paragraph("Top 10 rules by lift. Confidence and lift describe associations, not prediction accuracy."))
+    else:
+        story.append(paragraph("No qualifying recommendation rules available."))
+    doc.build(story)
+    return buffer.getvalue()
+
+
 if page == "Home":
 
     st.title("📊 Business Recommendation System")
@@ -935,6 +1025,18 @@ elif page == "🚀 Real-Time Data Analyzer":
             mime="text/csv"
         )
 
+        st.subheader("Download Business Summary PDF")
+        st.caption("For a PDF with machine learning results, run Machine Learning Analysis below.")
+        try:
+            summary_pdf = build_analysis_pdf(new_df, product_sales, None, None, None)
+            st.download_button(
+                "Download Business Summary PDF", summary_pdf,
+                file_name="business_summary.pdf", mime="application/pdf",
+                key="summary_pdf_download"
+            )
+        except ModuleNotFoundError:
+            st.warning("Install reportlab to enable PDF downloads.")
+
         st.markdown("---")
         st.subheader("Machine Learning Analysis")
         if st.button("Run Machine Learning Analysis"):
@@ -1045,6 +1147,14 @@ elif page == "🚀 Real-Time Data Analyzer":
                 file_name="complete_business_analysis.zip",
                 mime="application/zip"
             )
+
+            st.subheader("Download PDF Analysis Report")
+            try:
+                pdf_data = build_analysis_pdf(new_df, product_sales, segment_report, rules_report, score)
+                st.download_button("Download Analysis Report (PDF)", pdf_data,
+                                   file_name="business_analysis_report.pdf", mime="application/pdf")
+            except ModuleNotFoundError:
+                st.warning("PDF export requires reportlab. Add reportlab to requirements.txt and redeploy.")
 
 # ==========================================
 # FOOTER
