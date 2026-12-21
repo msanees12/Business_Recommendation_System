@@ -1,6 +1,8 @@
-
 streamlit
 pandas
 numpy
 matplotlib
 openpyxl
+scikit-learn
+mlxtend
+supabase==2.34.3
