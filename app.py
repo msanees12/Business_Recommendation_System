@@ -1,1909 +1,462 @@
 import streamlit as st
 import pandas as pd
+import numpy as np
 from pathlib import Path
 import hashlib
 import hmac
-
+import io
+import zipfile
 from supabase import create_client
 
+st.set_page_config(page_title='Data to Decision - Business Recommendation System', page_icon='📊', layout='wide')
+APP_TITLE = 'Data to Decision - Business Recommendation System'
+st.markdown('''<style>
+.stApp {background-color:#F5F8FC;color:#183153;}
+h1,h2,h3,h4,h5,h6 {color:#123B66 !important;}
+[data-testid="stSidebar"] {background-color:#E8F1FB;}
+[data-testid="stMetric"] {background:white;border:1px solid #D5E2F0;padding:15px;border-radius:12px;}
+.stButton > button,.stDownloadButton > button,.stFormSubmitButton > button {background:#1769AA;color:white !important;border-radius:8px;font-weight:600;}
+.stButton > button:hover,.stDownloadButton > button:hover,.stFormSubmitButton > button:hover {background:#0F4C81;}
+input,textarea {background:white !important;color:#183153 !important;}
+[data-baseweb="select"] > div {background:white;color:#183153;}
+</style>''', unsafe_allow_html=True)
 
-# ==========================================
-# PAGE CONFIGURATION
-# ==========================================
+def public_client():
+    return create_client(st.secrets['supabase']['url'], st.secrets['supabase']['publishable_key'])
 
-st.set_page_config(
-    page_title="Data to Decision - Business Recommendation System",
-    page_icon="📊",
-    layout="wide"
-)
-
-APP_TITLE = "Data to Decision - Business Recommendation System"
-
-
-# ==========================================
-# BLUE AND WHITE THEME
-# ==========================================
-
-st.markdown("""
-<style>
-.stApp {
-    background-color: #F5F8FC;
-    color: #183153;
-}
-
-h1, h2, h3, h4, h5, h6 {
-    color: #123B66 !important;
-}
-
-[data-testid="stSidebar"] {
-    background-color: #E8F1FB;
-}
-
-[data-testid="stMetric"] {
-    background: #FFFFFF;
-    border: 1px solid #D5E2F0;
-    padding: 18px;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(18,59,102,0.05);
-}
-
-.stButton > button,
-.stDownloadButton > button,
-.stFormSubmitButton > button {
-    background: #1769AA;
-    color: white !important;
-    border: 1px solid #1769AA;
-    border-radius: 8px;
-    font-weight: 600;
-}
-
-.stButton > button:hover,
-.stDownloadButton > button:hover,
-.stFormSubmitButton > button:hover {
-    background: #0F4C81;
-    border-color: #0F4C81;
-}
-
-input, textarea {
-    background-color: #FFFFFF !important;
-    color: #183153 !important;
-}
-
-[data-baseweb="select"] > div {
-    background-color: #FFFFFF !important;
-    color: #183153 !important;
-}
-
-[data-testid="stAlert"] {
-    border-radius: 10px;
-}
-</style>
-""", unsafe_allow_html=True)
-
-
-# ==========================================
-# SUPABASE CONNECTION
-# ==========================================
-
-def get_public_client():
-    return create_client(
-        st.secrets["supabase"]["url"],
-        st.secrets["supabase"]["publishable_key"]
-    )
-
-
-def get_admin_client():
-    return create_client(
-        st.secrets["supabase"]["url"],
-        st.secrets["supabase"]["secret_key"]
-    )
-
-
-# ==========================================
-# ADMIN PASSWORD AUTHENTICATION
-# ==========================================
-
-def verify_password(password, salt_hex, expected_hash):
-    try:
-        calculated_hash = hashlib.pbkdf2_hmac(
-            "sha256",
-            password.encode("utf-8"),
-            bytes.fromhex(salt_hex),
-            310000
-        ).hex()
-
-        return hmac.compare_digest(
-            calculated_hash,
-            expected_hash
-        )
-
-    except (ValueError, TypeError):
-        return False
-
+def admin_client():
+    return create_client(st.secrets['supabase']['url'], st.secrets['supabase']['secret_key'])
 
 def authenticate_admin(username, password):
     try:
-        account = st.secrets["auth"]["admin"]
-
-        return (
-            username == account["username"]
-            and verify_password(
-                password,
-                account["salt"],
-                account["password_hash"]
-            )
-        )
-
-    except (KeyError, TypeError):
+        a = st.secrets['auth']['admin']
+        digest = hashlib.pbkdf2_hmac('sha256', password.encode(), bytes.fromhex(a['salt']), 310000).hex()
+        return username == a['username'] and hmac.compare_digest(digest, a['password_hash'])
+    except (KeyError, ValueError, TypeError):
         return False
 
-
-# ==========================================
-# SESSION STATE
-# ==========================================
-
-defaults = {
-    "authenticated": False,
-    "username": "",
-    "role": "",
-    "user_id": "",
-    "full_name": "",
-    "email": "",
-    "approval_message": ""
-}
-
-for key, value in defaults.items():
-    if key not in st.session_state:
-        st.session_state[key] = value
-
+DEFAULTS = dict(authenticated=False, username='', role='', user_id='', full_name='', email='', approval_message='')
+for k,v in DEFAULTS.items():
+    if k not in st.session_state: st.session_state[k] = v
 
 def logout():
-    for key, value in defaults.items():
-        st.session_state[key] = value
-
+    for k in list(st.session_state.keys()):
+        del st.session_state[k]
     st.rerun()
 
+def profile_for(uid):
+    result = admin_client().table('user_profiles').select('*').eq('id', uid).execute()
+    return result.data[0] if result.data else None
 
-# ==========================================
-# GET USER PROFILE
-# ==========================================
-
-def get_user_profile(user_id):
-    client = get_admin_client()
-
-    result = (
-        client.table("user_profiles")
-        .select("*")
-        .eq("id", user_id)
-        .execute()
-    )
-
-    if result.data:
-        return result.data[0]
-
-    return None
-
-
-# ==========================================
-# APPROVAL SUCCESS POPUP
-# ==========================================
-
-@st.dialog("User Management")
+@st.dialog('User Management')
 def approval_popup():
     st.success(st.session_state.approval_message)
-
-    if st.button("OK", use_container_width=True):
-        st.session_state.approval_message = ""
+    if st.button('OK'):
+        st.session_state.approval_message = ''
         st.rerun()
 
-
-# ==========================================
-# LOGIN AND REGISTRATION PAGE
-# ==========================================
-
 if not st.session_state.authenticated:
-
-    st.markdown(
-        f"""
-        <h1 style="text-align:center;color:#123B66;">
-        {APP_TITLE}
-        </h1>
-        """,
-        unsafe_allow_html=True
-    )
-
-    st.markdown(
-        """
-        <p style="text-align:center;color:#52677F;">
-        Machine Learning Based Business Recommendation System
-        </p>
-        """,
-        unsafe_allow_html=True
-    )
-
-    left, center, right = st.columns([1, 1.5, 1])
-
+    st.title('📊 ' + APP_TITLE)
+    st.caption('Machine Learning Based Business Recommendation System')
+    _, center, _ = st.columns([1, 1.5, 1])
     with center:
-
         with st.container(border=True):
-
-            login_tab, register_tab = st.tabs([
-                "Sign In",
-                "Create Account"
-            ])
-
-            # ------------------------------
-            # SIGN IN
-            # ------------------------------
-
-            with login_tab:
-
-                st.subheader("Welcome Back")
-
-                with st.form("login_form"):
-
-                    login_username = st.text_input(
-                        "Username"
-                    )
-
-                    login_password = st.text_input(
-                        "Password",
-                        type="password"
-                    )
-
-                    submitted = st.form_submit_button(
-                        "Sign In",
-                        use_container_width=True
-                    )
-
-                if submitted:
-
-                    username = login_username.strip()
-
-                    if not username or not login_password:
-
-                        st.warning(
-                            "Enter your username and password."
-                        )
-
-                    elif authenticate_admin(
-                        username,
-                        login_password
-                    ):
-
-                        st.session_state.authenticated = True
-                        st.session_state.username = username
-                        st.session_state.full_name = "Administrator"
-                        st.session_state.role = "admin"
-
+            login, register = st.tabs(['Sign In', 'Create Account'])
+            with login:
+                with st.form('login_form'):
+                    username = st.text_input('Username').strip()
+                    password = st.text_input('Password', type='password')
+                    submit = st.form_submit_button('Sign In', use_container_width=True)
+                if submit:
+                    if not username or not password:
+                        st.warning('Enter your username and password.')
+                    elif authenticate_admin(username, password):
+                        st.session_state.update(authenticated=True, username=username, role='admin', full_name='Administrator')
                         st.rerun()
-
                     else:
-
                         try:
-                            admin_client = get_admin_client()
-
-                            result = (
-                                admin_client.table("user_profiles")
-                                .select("*")
-                                .eq("username", username)
-                                .execute()
-                            )
-
+                            result = admin_client().table('user_profiles').select('*').eq('username', username).execute()
                             if not result.data:
-
-                                st.error(
-                                    "Incorrect username or password."
-                                )
-
+                                st.error('Incorrect username or password.')
                             else:
-
-                                profile = result.data[0]
-
-                                client = get_public_client()
-
-                                response = (
-                                    client.auth.sign_in_with_password({
-                                        "email": profile["email"],
-                                        "password": login_password
-                                    })
-                                )
-
-                                if response.user is None:
-
-                                    st.error("Login failed.")
-
-                                elif str(response.user.id) != str(profile["id"]):
-
-                                    st.error("Login failed.")
-
-                                elif profile["status"] == "pending":
-
-                                    st.warning(
-                                        "Your account is pending "
-                                        "admin approval."
-                                    )
-
-                                elif profile["status"] == "rejected":
-
-                                    st.error(
-                                        "Your account has been rejected. "
-                                        "Contact the administrator."
-                                    )
-
-                                elif profile["status"] == "approved":
-
-                                    st.session_state.authenticated = True
-                                    st.session_state.username = username
-                                    st.session_state.full_name = profile["full_name"]
-                                    st.session_state.email = profile["email"]
-                                    st.session_state.user_id = str(profile["id"])
-                                    st.session_state.role = "user"
-
+                                p = result.data[0]
+                                response = public_client().auth.sign_in_with_password({'email':p['email'], 'password':password})
+                                if not response.user or str(response.user.id) != str(p['id']):
+                                    st.error('Login failed.')
+                                elif p['status'] == 'pending': st.warning('Your account is pending admin approval.')
+                                elif p['status'] == 'rejected': st.error('Your account has been rejected. Contact the administrator.')
+                                elif p['status'] == 'approved':
+                                    st.session_state.update(authenticated=True, username=username, role='user', user_id=str(p['id']), full_name=p['full_name'], email=p['email'])
                                     st.rerun()
-
+                                else: st.error('Account status is not approved.')
                         except Exception:
-
-                            st.error(
-                                "Login failed. Check your credentials "
-                                "and confirm your email address."
-                            )
-
-            # ------------------------------
-            # CREATE ACCOUNT
-            # ------------------------------
-
-            with register_tab:
-
-                st.subheader("Create New Account")
-
-                with st.form("register_form"):
-
-                    full_name = st.text_input("Full Name")
-
-                    new_username = st.text_input("Choose Username")
-
-                    email = st.text_input("Email Address")
-
-                    password = st.text_input(
-                        "Password",
-                        type="password"
-                    )
-
-                    confirm_password = st.text_input(
-                        "Confirm Password",
-                        type="password"
-                    )
-
-                    register = st.form_submit_button(
-                        "Create Account",
-                        use_container_width=True
-                    )
-
-                if register:
-
-                    if not all([
-                        full_name.strip(),
-                        new_username.strip(),
-                        email.strip(),
-                        password,
-                        confirm_password
-                    ]):
-
-                        st.warning("Please fill in all fields.")
-
-                    elif len(password) < 8:
-
-                        st.warning(
-                            "Password must contain at least 8 characters."
-                        )
-
-                    elif password != confirm_password:
-
-                        st.error("Passwords do not match.")
-
+                            st.error('Login failed. Check your credentials and email confirmation.')
+            with register:
+                with st.form('register_form'):
+                    name = st.text_input('Full Name')
+                    username_new = st.text_input('Choose Username')
+                    email = st.text_input('Email Address')
+                    password_new = st.text_input('Password', type='password')
+                    confirm = st.text_input('Confirm Password', type='password')
+                    submit_reg = st.form_submit_button('Create Account', use_container_width=True)
+                if submit_reg:
+                    if not all([name.strip(), username_new.strip(), email.strip(), password_new, confirm]): st.warning('Please fill in all fields.')
+                    elif len(password_new) < 8: st.warning('Password must contain at least 8 characters.')
+                    elif password_new != confirm: st.error('Passwords do not match.')
                     else:
-
                         try:
-                            client = get_public_client()
-
-                            response = client.auth.sign_up({
-                                "email": email.strip().lower(),
-                                "password": password,
-                                "options": {
-                                    "data": {
-                                        "full_name": full_name.strip(),
-                                        "username": new_username.strip()
-                                    }
-                                }
-                            })
-
+                            response = public_client().auth.sign_up({'email':email.strip().lower(), 'password':password_new, 'options':{'data':{'full_name':name.strip(), 'username':username_new.strip()}}})
                             if response.user:
-
-                                st.success(
-                                    "Account registration submitted!"
-                                )
-
-                                st.info(
-                                    "Confirm your email if required, "
-                                    "then wait for admin approval."
-                                )
-
-                            else:
-
-                                st.error(
-                                    "Registration could not be completed."
-                                )
-
-                        except Exception:
-
-                            st.error(
-                                "Registration failed. Check whether "
-                                "your email or username is already "
-                                "registered."
-                            )
-
+                                st.success('Account registration submitted!')
+                                st.info('Confirm your email if required, then wait for admin approval.')
+                            else: st.error('Registration could not be completed.')
+                        except Exception: st.error('Registration failed. Check whether the email or username is already registered.')
     st.stop()
 
-
-# ==========================================
-# CHECK APPROVED USER STATUS
-# ==========================================
-
-if st.session_state.role == "user":
-
+if st.session_state.role == 'user':
     try:
-        profile = get_user_profile(
-            st.session_state.user_id
-        )
-
-        if not profile or profile["status"] != "approved":
-
-            st.error(
-                "Your account is not approved for dashboard access."
-            )
-
-            if st.button("Return to Login"):
-                logout()
-
+        p = profile_for(st.session_state.user_id)
+        if not p or p['status'] != 'approved':
+            st.error('Your account is not approved for dashboard access.')
+            if st.button('Return to Login'): logout()
             st.stop()
-
     except Exception:
-
-        st.error("Unable to verify account status.")
-
-        if st.button("Return to Login"):
-            logout()
-
+        st.error('Unable to verify account status.')
+        if st.button('Return to Login'): logout()
         st.stop()
 
+st.sidebar.title('📊 Business Dashboard')
+st.sidebar.write('Signed in:', st.session_state.username)
+st.sidebar.caption('Role: ' + st.session_state.role.title())
+if st.sidebar.button('Log Out', use_container_width=True): logout()
+pages = ['Home','Data Analysis','Visualizations','Customer Segmentation','Product Recommendations','Business Insights','Download Reports','Real-Time Data Analyzer']
+if st.session_state.role == 'admin': pages.append('Admin User Management')
+page = st.sidebar.radio('Navigation', pages)
 
-# ==========================================
-# DATASET PATHS
-# ==========================================
+if page == 'Admin User Management':
+    st.title('👤 Admin User Management')
+    if st.session_state.approval_message: approval_popup()
+    try:
+        client = admin_client()
+        users = client.table('user_profiles').select('*').order('created_at', desc=True).execute().data or []
+        pending = [u for u in users if u['status']=='pending']
+        approved = [u for u in users if u['status']=='approved']
+        rejected = [u for u in users if u['status']=='rejected']
+        for col,label,n in zip(st.columns(4), ['Total Users','Pending','Approved','Rejected'], [len(users),len(pending),len(approved),len(rejected)]): col.metric(label,n)
+        tabs = st.tabs(['Pending Requests','Approved Users','Rejected Users'])
+        for tab, group, status in zip(tabs, [pending,approved,rejected], ['pending','approved','rejected']):
+            with tab:
+                if not group: st.info('No users in this category.')
+                for u in group:
+                    with st.container(border=True):
+                        st.subheader(u.get('full_name',''))
+                        st.write('Username:', u.get('username',''))
+                        st.write('Email:', u.get('email',''))
+                        st.write('Registered:', u.get('created_at',''))
+                        st.write('Status:', status.title())
+                        if status == 'pending':
+                            a,b = st.columns(2)
+                            for col, action in [(a,'approved'),(b,'rejected')]:
+                                if col.button('Approve' if action=='approved' else 'Reject', key=action+str(u['id'])):
+                                    try:
+                                        result = client.table('user_profiles').update({'status':action}).eq('id',u['id']).eq('status','pending').execute()
+                                        if result.data:
+                                            st.session_state.approval_message = f"{u.get('full_name','User')} has been {action}."
+                                            st.rerun()
+                                        else: st.warning('Request was not updated. Refresh and check status.')
+                                    except Exception: st.error('Unable to update user.')
+    except Exception: st.error('Unable to load user requests. Check Supabase connection and secrets.')
+    st.stop()
 
 BASE_DIR = Path(__file__).parent
-DATASET_DIR = BASE_DIR / "dataset"
+DATASET_DIR = BASE_DIR / 'dataset'
 
-SALES_PATH = DATASET_DIR / "final_business_dataset.csv"
-CUSTOMER_PATH = DATASET_DIR / "customer_segments.csv"
-RECOMMENDATION_PATH = DATASET_DIR / "product_recommendations.csv"
-
-
-# ==========================================
-# LOAD DATASETS
-# ==========================================
+def prepare_sales_data(df):
+    df = df.copy()
+    df.columns = df.columns.astype(str).str.strip()
+    aliases = {'invoice':'InvoiceNo','invoice_no':'InvoiceNo','invoiceno':'InvoiceNo','order_id':'InvoiceNo','product':'Description','product_name':'Description','item':'Description','description':'Description','customer':'CustomerID','customer_id':'CustomerID','customerid':'CustomerID','price':'UnitPrice','unit_price':'UnitPrice','unitprice':'UnitPrice','quantity':'Quantity','date':'InvoiceDate','invoice_date':'InvoiceDate','invoicedate':'InvoiceDate','country':'Country','revenue':'Revenue'}
+    for col in list(df.columns):
+        target = aliases.get(col.lower().replace(' ','_').replace('-','_'))
+        if target and target != col and target not in df.columns: df = df.rename(columns={col:target})
+    for col in ['Quantity','UnitPrice','Revenue']:
+        if col in df: df[col] = pd.to_numeric(df[col], errors='coerce').replace([np.inf,-np.inf], np.nan)
+    if {'Quantity','UnitPrice'}.issubset(df.columns): df['Revenue'] = df['Quantity'] * df['UnitPrice']
+    if 'InvoiceDate' in df:
+        df['InvoiceDate'] = pd.to_datetime(df['InvoiceDate'], errors='coerce', format='mixed')
+        df['YearMonth'] = df['InvoiceDate'].dt.to_period('M').astype(str)
+    return df
 
 @st.cache_data
 def load_data():
-
-    sales_df = pd.read_csv(
-        SALES_PATH,
-        parse_dates=["InvoiceDate"]
-    )
-
-    customer_df = pd.read_csv(CUSTOMER_PATH)
-
-    recommendation_df = pd.read_csv(RECOMMENDATION_PATH)
-
-    if "YearMonth" not in sales_df.columns:
-
-        sales_df["YearMonth"] = (
-            sales_df["InvoiceDate"]
-            .dt.to_period("M")
-            .astype(str)
-        )
-
-    return sales_df, customer_df, recommendation_df
-
-
-# ==========================================
-# SIDEBAR NAVIGATION
-# ==========================================
-
-st.sidebar.title("📊 Business Dashboard")
-
-st.sidebar.write(
-    f"**Signed in:** {st.session_state.username}"
-)
-
-st.sidebar.caption(
-    f"Role: {st.session_state.role.title()}"
-)
-
-if st.sidebar.button(
-    "Log Out",
-    use_container_width=True
-):
-    logout()
-
-st.sidebar.markdown("---")
-
-pages = [
-    "Home",
-    "Data Analysis",
-    "Visualizations",
-    "Customer Segmentation",
-    "Product Recommendations",
-    "Business Insights",
-    "Download Reports",
-    "Real-Time Data Analyzer"
-]
-
-if st.session_state.role == "admin":
-
-    pages.append("Admin User Management")
-
-page = st.sidebar.radio(
-    "Navigation",
-    pages
-)
-
-st.sidebar.markdown("---")
-
-st.sidebar.info(
-    "Machine Learning Based Business Recommendation System"
-)
-
-
-# ==========================================
-# ADMIN USER MANAGEMENT
-# ==========================================
-
-if page == "Admin User Management":
-
-    st.title("👤 Admin User Management")
-
-    st.write(
-        "Review registrations and manage user access."
-    )
-
-    if st.session_state.approval_message:
-        approval_popup()
-
-    try:
-        admin_client = get_admin_client()
-
-        result = (
-            admin_client.table("user_profiles")
-            .select("*")
-            .order("created_at", desc=True)
-            .execute()
-        )
-
-        users = result.data or []
-
-        pending = [
-            u for u in users
-            if u["status"] == "pending"
-        ]
-
-        approved = [
-            u for u in users
-            if u["status"] == "approved"
-        ]
-
-        rejected = [
-            u for u in users
-            if u["status"] == "rejected"
-        ]
-
-        c1, c2, c3, c4 = st.columns(4)
-
-        c1.metric("Total Users", len(users))
-        c2.metric("Pending", len(pending))
-        c3.metric("Approved", len(approved))
-        c4.metric("Rejected", len(rejected))
-
-        st.markdown("---")
-
-        pending_tab, approved_tab, rejected_tab = st.tabs([
-            "Pending Requests",
-            "Approved Users",
-            "Rejected Users"
-        ])
-
-        # ------------------------------
-        # PENDING REQUESTS
-        # ------------------------------
-
-        with pending_tab:
-
-            if not pending:
-
-                st.info("No pending registration requests.")
-
-            for user in pending:
-
-                with st.container(border=True):
-
-                    st.subheader(user["full_name"])
-
-                    st.write(
-                        "**Username:**",
-                        user["username"]
-                    )
-
-                    st.write(
-                        "**Email:**",
-                        user["email"]
-                    )
-
-                    st.write(
-                        "**Registered:**",
-                        user.get("created_at", "")
-                    )
-
-                    st.warning("Status: Pending Approval")
-
-                    c1, c2 = st.columns(2)
-
-                    if c1.button(
-                        "Approve",
-                        key=f"approve_{user['id']}",
-                        use_container_width=True
-                    ):
-
-                        try:
-                            (
-                                admin_client.table("user_profiles")
-                                .update({"status": "approved"})
-                                .eq("id", user["id"])
-                                .eq("status", "pending")
-                                .execute()
-                            )
-
-                            st.session_state.approval_message = (
-                                f"{user['full_name']} has been approved "
-                                "successfully."
-                            )
-
-                            st.rerun()
-
-                        except Exception:
-
-                            st.error("Unable to approve user.")
-
-                    if c2.button(
-                        "Reject",
-                        key=f"reject_{user['id']}",
-                        use_container_width=True
-                    ):
-
-                        try:
-                            (
-                                admin_client.table("user_profiles")
-                                .update({"status": "rejected"})
-                                .eq("id", user["id"])
-                                .eq("status", "pending")
-                                .execute()
-                            )
-
-                            st.session_state.approval_message = (
-                                f"{user['full_name']}'s request "
-                                "has been rejected."
-                            )
-
-                            st.rerun()
-
-                        except Exception:
-
-                            st.error("Unable to reject user.")
-
-        # ------------------------------
-        # APPROVED USERS
-        # ------------------------------
-
-        with approved_tab:
-
-            if not approved:
-
-                st.info("No approved users.")
-
-            for user in approved:
-
-                with st.container(border=True):
-
-                    st.subheader(user["full_name"])
-
-                    st.write(
-                        "**Username:**",
-                        user["username"]
-                    )
-
-                    st.write(
-                        "**Email:**",
-                        user["email"]
-                    )
-
-                    st.success("Approved")
-
-        # ------------------------------
-        # REJECTED USERS
-        # ------------------------------
-
-        with rejected_tab:
-
-            if not rejected:
-
-                st.info("No rejected users.")
-
-            for user in rejected:
-
-                with st.container(border=True):
-
-                    st.subheader(user["full_name"])
-
-                    st.write(
-                        "**Username:**",
-                        user["username"]
-                    )
-
-                    st.write(
-                        "**Email:**",
-                        user["email"]
-                    )
-
-                    st.error("Rejected")
-
-    except Exception:
-
-        st.error(
-            "Unable to load user requests. "
-            "Check the Supabase connection and secrets."
-        )
-
-    st.stop()
-
-
-# ==========================================
-# LOAD PROJECT DATA
-# ==========================================
+    sales = prepare_sales_data(pd.read_csv(DATASET_DIR/'final_business_dataset.csv'))
+    customers = pd.read_csv(DATASET_DIR/'customer_segments.csv')
+    rules = pd.read_csv(DATASET_DIR/'product_recommendations.csv')
+    customers.columns = customers.columns.str.strip()
+    rules.columns = rules.columns.str.strip()
+    return sales, customers, rules
+
+def build_analysis_pdf(data, product_sales, segments=None, rules=None, score=None):
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.pagesizes import A4
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from xml.sax.saxutils import escape
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, rightMargin=35,leftMargin=35,topMargin=40,bottomMargin=40)
+    styles = getSampleStyleSheet(); story=[]
+    def p(v, style='BodyText'): return Paragraph(escape(str(v)), styles[style])
+    def table(rows, widths):
+        t = Table([[p(v) for v in row] for row in rows], colWidths=widths, repeatRows=1, hAlign='LEFT')
+        t.setStyle(TableStyle([('BACKGROUND',(0,0),(-1,0),colors.HexColor('#DCEAF7')),('GRID',(0,0),(-1,-1),0.4,colors.lightgrey),('VALIGN',(0,0),(-1,-1),'TOP')]))
+        return t
+    story += [p('Business Analysis Report','Title'),p('Real-Time Data Analyzer'),Spacer(1,12),p('Business Summary','Heading2')]
+    story.append(table([['Metric','Value'],['Total revenue (GBP)',f"£{data['Revenue'].sum():,.2f}"],['Total units',f"{data['Quantity'].sum():,.0f}"],['Unique products',data['Description'].nunique()],['Silhouette score',f'{score:.3f}' if score is not None else 'Unavailable']], [250,240]))
+    story.append(p('Top Products by Revenue','Heading2'))
+    top = product_sales.sort_values(ascending=False).head(8)
+    if len(top): story.append(table([['Product','Revenue']]+[[name,f'£{val:,.2f}'] for name,val in top.items()], [330,160]))
+    else: story.append(p('No product sales available.'))
+    story.append(p('Business Insights','Heading2'))
+    if len(top): story.append(p('Highest revenue product: '+str(top.index[0])))
+    story.append(p('Review high-revenue products for promotion and use association rules for cross-selling.'))
+    story.append(p('Customer Segmentation (K-Means)','Heading2'))
+    if segments is not None and 'Cluster' in segments:
+        counts=segments['Cluster'].value_counts().sort_index()
+        story.append(table([['Cluster','Customers']]+[[k,v] for k,v in counts.items()],[245,245]))
+        story.append(p('Cluster numbers are labels, not rankings. Silhouette is not accuracy.'))
+    else: story.append(p('Segmentation unavailable.'))
+    story.append(p('Product Recommendations (Apriori)','Heading2'))
+    if rules is not None and not rules.empty:
+        rows=[['Product','Recommended product','Confidence','Lift']]
+        for _,r in rules.head(10).iterrows(): rows.append([r['Product'],r['Recommended_Product'],f"{r['Confidence (%)']:.1f}%",f"{r['Lift']:.2f}"])
+        story.append(table(rows,[145,145,105,95]))
+        story.append(p('Confidence and lift describe associations, not prediction accuracy.'))
+    else: story.append(p('No qualifying recommendation rules available.'))
+    doc.build(story)
+    return buf.getvalue()
 
 try:
-
     sales_df, customer_df, recommendation_df = load_data()
-
+    required = ['InvoiceNo','Quantity','UnitPrice','Revenue','Description','Country','CustomerID','InvoiceDate','YearMonth']
+    missing = [c for c in required if c not in sales_df]
+    if missing:
+        st.error('Missing sales columns: ' + ', '.join(missing)); st.stop()
 except Exception as e:
+    st.error('Unable to load project datasets. Check the dataset folder.'); st.code(str(e)); st.stop()
 
-    st.error("Unable to load project datasets.")
-    st.code(str(e))
-    st.stop()
-
-
-# ==========================================
-# HOME PAGE
-# ==========================================
-
-if page == "Home":
-
-    st.title(f"📊 {APP_TITLE}")
-
-    st.subheader(
-        "From Data to Decisions: The Power of Machine Learning "
-        "in Business Recommendations"
-    )
-
-    st.markdown("""
-    <div style="
-        background-color:#BDE6F5;
-        color:#123B66;
-        padding:18px;
-        border-radius:10px;
-        border:2px solid #6CB6D8;
-        font-weight:bold;
-        text-align:center;
-        font-size:18px;
-    ">
-        Your Business Recommendation System is ready!
-    </div>
-    """, unsafe_allow_html=True)
-
-    st.write("")
-
-    total_revenue = sales_df["Revenue"].sum()
-    total_orders = sales_df["InvoiceNo"].nunique()
-    total_customers = sales_df["CustomerID"].nunique()
-    total_products = sales_df["Description"].nunique()
-    total_countries = sales_df["Country"].nunique()
-
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Total Revenue", f"£{total_revenue:,.2f}")
-    c2.metric("Total Orders", f"{total_orders:,}")
-    c3.metric("Total Customers", f"{total_customers:,}")
-
-    c4, c5, c6 = st.columns(3)
-
-    c4.metric("Unique Products", f"{total_products:,}")
-    c5.metric("Countries", f"{total_countries:,}")
-    c6.metric("Recommendation Rules", f"{len(recommendation_df):,}")
-
-    st.markdown("---")
-
-    st.subheader("Project Modules")
-
-    st.write("""
-    1. Data Analysis
-    2. Sales Visualizations
-    3. Customer Segmentation using K-Means
-    4. Product Recommendations using Apriori
-    5. Business Insights
-    6. Download Reports
-    7. Real-Time Data Analyzer
-    """)
-
-
-# ==========================================
-# DATA ANALYSIS
-# ==========================================
-
-elif page == "Data Analysis":
-
-    st.title("📊 Data Analysis")
-
-    countries = sorted(
-        set(sales_df["Country"].dropna().unique()) | {"India"}
-    )
-
-    selected_country = st.selectbox(
-        "Select Country",
-        ["All Countries"] + countries
-    )
-
-    if selected_country == "All Countries":
-
-        filtered_df = sales_df
-
+if page == 'Home':
+    st.title('📊 '+APP_TITLE)
+    st.subheader('From Data to Decisions: The Power of Machine Learning in Business Recommendations')
+    st.success('Your Business Recommendation System is ready!')
+    values=[('Total Revenue',f"£{sales_df['Revenue'].sum():,.2f}"),('Total Orders',f"{sales_df['InvoiceNo'].nunique():,}"),('Total Customers',f"{sales_df['CustomerID'].nunique():,}"),('Unique Products',f"{sales_df['Description'].nunique():,}"),('Countries',f"{sales_df['Country'].nunique():,}"),('Recommendation Rules',f'{len(recommendation_df):,}')]
+    for i in (0,3):
+        for col,(label,val) in zip(st.columns(3),values[i:i+3]): col.metric(label,val)
+    st.subheader('Project Modules')
+    st.write('Data Analysis, Sales Visualizations, Customer Segmentation (K-Means), Product Recommendations (Apriori), Business Insights, Download Reports, Real-Time Data Analyzer.')
+elif page == 'Data Analysis':
+    st.title('📊 Data Analysis')
+    country=st.selectbox('Select Country',['All Countries']+sorted(set(sales_df['Country'].dropna())|{'India'}))
+    d=sales_df if country=='All Countries' else sales_df[sales_df['Country']==country]
+    if d.empty: st.warning(f'No sales records available for {country}.')
     else:
-
-        filtered_df = sales_df[
-            sales_df["Country"] == selected_country
-        ]
-
-    if filtered_df.empty:
-
-        st.warning(
-            f"No sales records are available for {selected_country}."
-        )
-
-    else:
-
-        c1, c2, c3 = st.columns(3)
-
-        c1.metric(
-            "Total Revenue",
-            f"£{filtered_df['Revenue'].sum():,.2f}"
-        )
-
-        c2.metric(
-            "Total Orders",
-            filtered_df["InvoiceNo"].nunique()
-        )
-
-        c3.metric(
-            "Unique Products",
-            filtered_df["Description"].nunique()
-        )
-
-        st.markdown("---")
-
-        st.subheader("Sales Dataset Preview")
-
-        st.dataframe(
-            filtered_df.head(20),
-            use_container_width=True
-        )
-
-        st.write(
-            "Total Records:",
-            f"{len(filtered_df):,}"
-        )
-
-        st.write(
-            "Total Columns:",
-            len(filtered_df.columns)
-        )
-
-        st.write(
-            "Available Columns:",
-            ", ".join(filtered_df.columns)
-        )
-
-
-# ==========================================
-# VISUALIZATIONS
-# ==========================================
-
-elif page == "Visualizations":
-
-    st.title("📈 Sales Visualizations")
-
-    st.subheader("Monthly Revenue Analysis")
-
-    monthly_revenue = (
-        sales_df.groupby("YearMonth")["Revenue"]
-        .sum()
-        .sort_index()
-    )
-
-    st.line_chart(monthly_revenue)
-
-    st.markdown("---")
-
-    st.subheader("Top 10 Best-Selling Products")
-
-    top_products = (
-        sales_df.groupby("Description")["Quantity"]
-        .sum()
-        .sort_values(ascending=False)
-        .head(10)
-    )
-
-    st.bar_chart(top_products)
-
-    st.markdown("---")
-
-    st.subheader("Top 10 Countries by Revenue")
-
-    top_countries = (
-        sales_df.groupby("Country")["Revenue"]
-        .sum()
-        .sort_values(ascending=False)
-        .head(10)
-    )
-
-    st.bar_chart(top_countries)
-
-
-# ==========================================
-# CUSTOMER SEGMENTATION
-# ==========================================
-
-elif page == "Customer Segmentation":
-
-    st.title("👥 Customer Segmentation")
-
-    st.write(
-        "Customers are grouped using K-Means clustering."
-    )
-
-    if "Customer_Segment" not in customer_df.columns:
-
-        st.error("Customer_Segment column is missing.")
-
-    else:
-
-        segment_counts = (
-            customer_df["Customer_Segment"]
-            .value_counts()
-        )
-
-        st.subheader("Customer Segment Distribution")
-
-        st.bar_chart(segment_counts)
-
-        st.markdown("---")
-
-        st.subheader("Customer Segment Details")
-
-        for segment, count in segment_counts.items():
-
-            percentage = count / len(customer_df) * 100
-
-            st.write(
-                f"**{segment}:** {count:,} customers "
-                f"({percentage:.2f}%)"
-            )
-
-        st.markdown("---")
-
-        st.subheader("Customer Segmentation Dataset")
-
-        st.dataframe(
-            customer_df,
-            use_container_width=True
-        )
-
-
-# ==========================================
-# PRODUCT RECOMMENDATIONS
-# ==========================================
-
-elif page == "Product Recommendations":
-
-    st.title("🛍️ Product Recommendations")
-
-    st.write(
-        "Find products frequently purchased together "
-        "using the Apriori algorithm."
-    )
-
-    required_columns = [
-        "Product",
-        "Recommended_Product",
-        "confidence",
-        "lift"
-    ]
-
-    if not all(
-        c in recommendation_df.columns
-        for c in required_columns
-    ):
-
-        st.error("Required recommendation columns are missing.")
-
-    else:
-
-        product_list = sorted(
-            recommendation_df["Product"]
-            .dropna()
-            .unique()
-            .tolist()
-        )
-
-        selected_product = st.selectbox(
-            "Select a Product",
-            product_list
-        )
-
-        if st.button("Get Recommendations"):
-
-            results = recommendation_df[
-                recommendation_df["Product"] == selected_product
-            ].copy()
-
-            results = (
-                results.sort_values(
-                    ["confidence", "lift"],
-                    ascending=False
-                )
-                .drop_duplicates(
-                    subset=["Recommended_Product"]
-                )
-                .head(5)
-            )
-
-            if results.empty:
-
-                st.warning("No recommendations found.")
-
-            else:
-
-                st.success("Recommended products found!")
-
-                display_results = results[
-                    [
-                        "Recommended_Product",
-                        "confidence",
-                        "lift"
-                    ]
-                ].copy()
-
-                display_results["confidence"] = (
-                    display_results["confidence"] * 100
-                ).round(2)
-
-                display_results["lift"] = (
-                    display_results["lift"].round(2)
-                )
-
-                display_results.columns = [
-                    "Recommended Product",
-                    "Confidence (%)",
-                    "Lift"
-                ]
-
-                st.dataframe(
-                    display_results,
-                    use_container_width=True
-                )
-
-
-# ==========================================
-# BUSINESS INSIGHTS
-# ==========================================
-
-elif page == "Business Insights":
-
-    st.title("💡 Business Insights")
-
-    top_product = (
-        sales_df.groupby("Description")["Quantity"]
-        .sum()
-        .idxmax()
-    )
-
-    top_country = (
-        sales_df.groupby("Country")["Revenue"]
-        .sum()
-        .idxmax()
-    )
-
-    best_month = (
-        sales_df.groupby("YearMonth")["Revenue"]
-        .sum()
-        .idxmax()
-    )
-
-    total_revenue = sales_df["Revenue"].sum()
-
-    total_orders = sales_df["InvoiceNo"].nunique()
-
-    average_order_value = (
-        total_revenue / total_orders
-        if total_orders > 0 else 0
-    )
-
-    c1, c2 = st.columns(2)
-
-    c1.metric(
-        "Total Revenue",
-        f"£{total_revenue:,.2f}"
-    )
-
-    c2.metric(
-        "Average Order Value",
-        f"£{average_order_value:,.2f}"
-    )
-
-    st.markdown("---")
-
-    st.subheader("Important Business Findings")
-
-    st.write("🏆 **Top-Selling Product:**", top_product)
-
-    st.write("🌍 **Highest Revenue Country:**", top_country)
-
-    st.write("📅 **Best Revenue Month:**", best_month)
-
-    st.markdown("---")
-
-    st.subheader("Business Recommendations")
-
-    st.write("""
-    1. Focus on promoting best-selling products.
-    2. Provide special offers to at-risk customers.
-    3. Reward loyal customers.
-    4. Increase cross-selling through recommendations.
-    5. Focus marketing on high-revenue countries.
-    6. Analyse monthly sales trends.
-    """)
-
-
-# ==========================================
-# DOWNLOAD REPORTS
-# ==========================================
-
-elif page == "Download Reports":
-
-    st.title("📥 Download Reports")
-
-    st.write("Download project datasets as CSV reports.")
-
-    st.subheader("Sales Dataset")
-
-    st.download_button(
-        "Download Sales Dataset",
-        sales_df.to_csv(index=False).encode("utf-8"),
-        file_name="final_business_dataset.csv",
-        mime="text/csv"
-    )
-
-    st.markdown("---")
-
-    st.subheader("Customer Segmentation Report")
-
-    st.download_button(
-        "Download Customer Segments",
-        customer_df.to_csv(index=False).encode("utf-8"),
-        file_name="customer_segments.csv",
-        mime="text/csv"
-    )
-
-    st.markdown("---")
-
-    st.subheader("Product Recommendation Report")
-
-    st.download_button(
-        "Download Product Recommendations",
-        recommendation_df.to_csv(index=False).encode("utf-8"),
-        file_name="product_recommendations.csv",
-        mime="text/csv"
-    )
-
-
-# ==========================================
-# REAL-TIME DATA ANALYZER
-# ==========================================
-
-elif page == "Real-Time Data Analyzer":
-
-    st.title("Real-Time Data Analyzer")
-
-    st.write(
-        "Upload a business dataset or enter records "
-        "manually for instant analysis."
-    )
-
-    st.info(
-        "This page does not overwrite the original project datasets."
-    )
-
-    input_method = st.radio(
-        "Choose Input Method",
-        [
-            "Upload CSV / Excel file",
-            "Enter data manually"
-        ],
-        horizontal=True
-    )
-
-    realtime_df = None
-
-    if input_method == "Upload CSV / Excel file":
-
-        uploaded_file = st.file_uploader(
-            "Upload Business Dataset",
-            type=["csv", "xlsx"]
-        )
-
-        if uploaded_file is not None:
-
-            try:
-
-                if uploaded_file.name.lower().endswith(".csv"):
-
-                    realtime_df = pd.read_csv(uploaded_file)
-
-                else:
-
-                    realtime_df = pd.read_excel(uploaded_file)
-
-                st.success("File uploaded successfully.")
-
-            except Exception:
-
-                st.error("Unable to read the uploaded file.")
-
-    else:
-
-        st.subheader("Enter Business Records")
-
-        manual_rows = st.number_input(
-            "Number of Records",
-            min_value=1,
-            max_value=100,
-            value=1,
-            step=1
-        )
-
-        with st.form("manual_data_form"):
-
-            records = []
-
-            for i in range(int(manual_rows)):
-
-                st.markdown(f"**Record {i + 1}**")
-
-                c1, c2, c3 = st.columns(3)
-
-                invoice = c1.text_input(
-                    "Invoice Number",
-                    value=f"INV-{i + 1}",
-                    key=f"invoice_{i}"
-                )
-
-                product = c2.text_input(
-                    "Product Name",
-                    value="Product A",
-                    key=f"product_{i}"
-                )
-
-                quantity = c3.number_input(
-                    "Quantity",
-                    min_value=1,
-                    value=1,
-                    key=f"quantity_{i}"
-                )
-
-                c4, c5, c6 = st.columns(3)
-
-                price = c4.number_input(
-                    "Unit Price",
-                    min_value=0.0,
-                    value=10.0,
-                    key=f"price_{i}"
-                )
-
-                customer = c5.text_input(
-                    "Customer ID",
-                    value=f"CUST-{i + 1}",
-                    key=f"customer_{i}"
-                )
-
-                country = c6.text_input(
-                    "Country",
-                    value="India",
-                    key=f"country_{i}"
-                )
-
-                date = st.date_input(
-                    "Invoice Date",
-                    key=f"date_{i}"
-                )
-
-                records.append({
-                    "InvoiceNo": invoice,
-                    "Description": product,
-                    "Quantity": quantity,
-                    "UnitPrice": price,
-                    "CustomerID": customer,
-                    "Country": country,
-                    "InvoiceDate": date
-                })
-
-            submitted = st.form_submit_button(
-                "Analyze Manual Data",
-                use_container_width=True
-            )
-
+        a,b,c=st.columns(3)
+        a.metric('Total Revenue',f"£{d['Revenue'].sum():,.2f}"); b.metric('Total Orders',d['InvoiceNo'].nunique()); c.metric('Unique Products',d['Description'].nunique())
+        st.subheader('Sales Dataset Preview'); st.dataframe(d.head(50),use_container_width=True)
+        st.write('Total Records:',len(d)); st.write('Available Columns:',d.columns.tolist())
+elif page == 'Visualizations':
+    st.title('📈 Sales Visualizations')
+    st.subheader('Monthly Revenue Analysis'); st.line_chart(sales_df.groupby('YearMonth')['Revenue'].sum().sort_index())
+    st.subheader('Top 10 Best-Selling Products'); st.bar_chart(sales_df.groupby('Description')['Quantity'].sum().nlargest(10))
+    st.subheader('Top 10 Countries by Revenue'); st.bar_chart(sales_df.groupby('Country')['Revenue'].sum().nlargest(10))
+elif page == 'Customer Segmentation':
+    st.title('👥 Customer Segmentation'); st.write('Customers grouped using K-Means clustering.')
+    if 'Customer_Segment' in customer_df:
+        counts=customer_df['Customer_Segment'].value_counts(); st.bar_chart(counts)
+        for name,n in counts.items(): st.write(f'{name}: {n:,} customers ({n/len(customer_df)*100:.2f}%)')
+    else: st.warning('Customer_Segment column is missing.')
+    st.dataframe(customer_df,use_container_width=True)
+elif page == 'Product Recommendations':
+    st.title('🛍️ Product Recommendations'); st.write('Products frequently purchased together using Apriori.')
+    if {'Product','Recommended_Product','confidence','lift'}.issubset(recommendation_df.columns):
+        products=sorted(recommendation_df['Product'].dropna().unique().tolist())
+        if products:
+            product=st.selectbox('Select a Product',products)
+            if st.button('Get Recommendations'):
+                r=recommendation_df[recommendation_df['Product']==product].sort_values(['confidence','lift'],ascending=False).drop_duplicates('Recommended_Product').head(5).copy()
+                r=r[['Recommended_Product','confidence','lift']]; r['confidence']=(r['confidence']*100).round(2); r['lift']=r['lift'].round(2)
+                r.columns=['Recommended Product','Confidence (%)','Lift']; st.dataframe(r,use_container_width=True)
+        else: st.info('No products available.')
+    else: st.warning('Required recommendation columns are missing.')
+elif page == 'Business Insights':
+    st.title('💡 Business Insights')
+    total=sales_df['Revenue'].sum(); orders=sales_df['InvoiceNo'].nunique()
+    a,b=st.columns(2); a.metric('Total Revenue',f'£{total:,.2f}'); b.metric('Average Order Value',f'£{total/orders if orders else 0:,.2f}')
+    for label,col,val in [('Top-Selling Product','Description','Quantity'),('Highest Revenue Country','Country','Revenue'),('Best Revenue Month','YearMonth','Revenue')]:
+        s=sales_df.groupby(col)[val].sum(); st.write(label+':',s.idxmax() if len(s) else 'N/A')
+    st.subheader('Business Recommendations')
+    st.write('Promote best-selling products, offer incentives to at-risk customers, reward loyal customers, use cross-selling, focus on high-revenue countries and review monthly trends.')
+elif page == 'Download Reports':
+    st.title('📥 Download Reports')
+    for label,df,name in [('Sales Dataset',sales_df,'final_business_dataset.csv'),('Customer Segments',customer_df,'customer_segments.csv'),('Product Recommendations',recommendation_df,'product_recommendations.csv')]:
+        st.download_button('Download '+label,df.to_csv(index=False).encode('utf-8'),file_name=name,mime='text/csv')
+elif page == 'Real-Time Data Analyzer':
+    st.title('Real-Time Data Analyzer')
+    st.info('Analyze new data without overwriting the project datasets.')
+    mode=st.radio('Choose Input Method',['Manual Data Entry','Upload CSV or Excel'])
+    if st.session_state.get('analyzer_mode') != mode:
+        st.session_state.analyzer_mode=mode
+        st.session_state.pop('analyzer_data',None)
+        st.session_state.pop('analyzer_ml_run',None)
+        st.session_state.pop('rf_result',None)
+    new=None
+    if mode=='Manual Data Entry':
+        n=st.number_input('Number of Records',min_value=1,max_value=100,value=1,step=1)
+        with st.form('manual_data_form'):
+            records=[]
+            for i in range(int(n)):
+                st.markdown(f'**Record {i+1}**')
+                a,b,c=st.columns(3)
+                invoice=a.text_input('Invoice Number',value=f'INV-{i+1}',key=f'invoice_{i}')
+                product=b.text_input('Product Name',value='Product A',key=f'product_{i}')
+                qty=c.number_input('Quantity',min_value=1,value=1,step=1,key=f'qty_{i}')
+                a,b,c=st.columns(3)
+                price=a.number_input('Unit Price',min_value=0.0,value=10.0,key=f'price_{i}')
+                customer=b.text_input('Customer ID',value=f'CUST-{i+1}',key=f'customer_{i}')
+                country=c.text_input('Country',value='India',key=f'country_{i}')
+                date=st.date_input('Invoice Date',key=f'date_{i}')
+                records.append(dict(InvoiceNo=invoice,Description=product,Quantity=qty,UnitPrice=price,CustomerID=customer,Country=country,InvoiceDate=date))
+            submitted=st.form_submit_button('Analyze Manual Data')
         if submitted:
-
-            realtime_df = pd.DataFrame(records)
-
-    if realtime_df is not None:
-
-        if realtime_df.empty:
-
-            st.warning("The dataset has no records.")
-
-        else:
-
-            analysis_df = realtime_df.copy()
-
-            aliases = {
-                "invoice": "InvoiceNo",
-                "invoice_no": "InvoiceNo",
-                "invoiceno": "InvoiceNo",
-                "order_id": "InvoiceNo",
-                "product": "Description",
-                "product_name": "Description",
-                "item": "Description",
-                "description": "Description",
-                "customer": "CustomerID",
-                "customer_id": "CustomerID",
-                "customerid": "CustomerID",
-                "price": "UnitPrice",
-                "unit_price": "UnitPrice",
-                "unitprice": "UnitPrice",
-                "quantity": "Quantity",
-                "date": "InvoiceDate",
-                "invoice_date": "InvoiceDate",
-                "country": "Country",
-                "revenue": "Revenue"
-            }
-
-            rename_map = {}
-
-            for column in analysis_df.columns:
-
-                normalized = (
-                    str(column).strip().lower()
-                    .replace(" ", "_")
-                    .replace("-", "_")
-                )
-
-                if normalized in aliases:
-
-                    rename_map[column] = aliases[normalized]
-
-            analysis_df = analysis_df.rename(columns=rename_map)
-
-            for column in ["Quantity", "UnitPrice", "Revenue"]:
-
-                if column in analysis_df.columns:
-
-                    analysis_df[column] = pd.to_numeric(
-                        analysis_df[column],
-                        errors="coerce"
-                    )
-
-            if (
-                "Revenue" not in analysis_df.columns
-                and {"Quantity", "UnitPrice"}.issubset(
-                    analysis_df.columns
-                )
-            ):
-
-                analysis_df["Revenue"] = (
-                    analysis_df["Quantity"]
-                    * analysis_df["UnitPrice"]
-                )
-
-            st.subheader("Data Preview")
-
-            st.dataframe(
-                analysis_df.head(20),
-                use_container_width=True
-            )
-
-            st.subheader("Instant Business Analysis")
-
-            c1, c2, c3, c4 = st.columns(4)
-
-            c1.metric("Records", len(analysis_df))
-
-            if "Revenue" in analysis_df.columns:
-
-                c2.metric(
-                    "Total Revenue",
-                    f"{analysis_df['Revenue'].sum():,.2f}"
-                )
-
-            else:
-
-                c2.metric("Total Revenue", "N/A")
-
-            if "InvoiceNo" in analysis_df.columns:
-
-                c3.metric(
-                    "Unique Orders",
-                    analysis_df["InvoiceNo"].nunique()
-                )
-
-            else:
-
-                c3.metric("Unique Orders", "N/A")
-
-            if "CustomerID" in analysis_df.columns:
-
-                c4.metric(
-                    "Unique Customers",
-                    analysis_df["CustomerID"].nunique()
-                )
-
-            else:
-
-                c4.metric("Unique Customers", "N/A")
-
-            if {"Description", "Quantity"}.issubset(
-                analysis_df.columns
-            ):
-
-                st.subheader("Top Products")
-
-                top_products = (
-                    analysis_df.groupby("Description")["Quantity"]
-                    .sum()
-                    .sort_values(ascending=False)
-                    .head(10)
-                )
-
-                st.bar_chart(top_products)
-
-            st.markdown("---")
-
-            st.subheader("Machine Learning Evaluation")
-
-            # ------------------------------
-            # K-MEANS
-            # ------------------------------
-
-            st.markdown("**1. K-Means Clustering**")
-
-            numeric_columns = analysis_df.select_dtypes(
-                include="number"
-            ).columns.tolist()
-
-            if len(analysis_df) >= 3 and len(numeric_columns) >= 2:
-
+            if any(not str(r['Description']).strip() or not str(r['InvoiceNo']).strip() for r in records): st.error('Enter an invoice and product for every record.')
+            else: new=pd.DataFrame(records)
+    else:
+        upload=st.file_uploader('Upload CSV or Excel',type=['csv','xlsx'])
+        if upload is not None:
+            try:
+                df=pd.read_csv(upload) if upload.name.lower().endswith('.csv') else pd.read_excel(upload)
+                df=prepare_sales_data(df)
+                st.dataframe(df.head(20),use_container_width=True)
+                missing=[c for c in ['Quantity','UnitPrice','Description','Country'] if c not in df]
+                if missing: st.error('Missing columns: '+', '.join(missing))
+                elif st.button('Analyze Uploaded Data'): new=df
+            except Exception as e: st.error(f'Unable to read file: {e}')
+    if new is not None:
+        st.session_state.analyzer_data=prepare_sales_data(new)
+        st.session_state.analyzer_ml_run=False
+        st.session_state.pop('rf_result',None)
+    d=st.session_state.get('analyzer_data')
+    if d is not None:
+        if d.empty: st.warning('No records to analyze.'); st.stop()
+        st.success('Data analyzed successfully!')
+        revenue=d['Revenue'].sum(); units=d['Quantity'].sum(); products=d['Description'].nunique()
+        a,b,c=st.columns(3)
+        a.metric('Total Revenue',f'£{revenue:,.2f}'); b.metric('Total Units',f'{units:,.0f}'); c.metric('Unique Products',products)
+        st.dataframe(d,use_container_width=True)
+        product_sales=d.groupby('Description')['Revenue'].sum()
+        st.subheader('Product Sales Analysis'); st.bar_chart(product_sales.nlargest(20))
+        st.download_button('Download Analyzed Data (CSV)',d.to_csv(index=False).encode(),file_name='realtime_analysis.csv',mime='text/csv')
+        try:
+            st.download_button('Download Business Summary PDF',build_analysis_pdf(d,product_sales),file_name='business_summary.pdf',mime='application/pdf')
+        except Exception as e: st.warning(f'PDF export unavailable: {e}')
+        st.markdown('---'); st.subheader('Machine Learning Analysis')
+        if st.button('Run Machine Learning Analysis'): st.session_state.analyzer_ml_run=True
+        if st.session_state.get('analyzer_ml_run',False):
+            segments=None; rules=None; score=None
+            st.markdown('**1. K-Means Customer Segmentation**')
+            if {'CustomerID','InvoiceNo','InvoiceDate'}.issubset(d.columns):
                 try:
-
                     from sklearn.cluster import KMeans
                     from sklearn.preprocessing import StandardScaler
-                    from sklearn.impute import SimpleImputer
                     from sklearn.metrics import silhouette_score
-
-                    features = analysis_df[numeric_columns].copy()
-
-                    features = features.replace(
-                        [float("inf"), float("-inf")],
-                        float("nan")
-                    )
-
-                    features = features.dropna(
-                        axis=1,
-                        how="all"
-                    )
-
-                    if features.shape[1] >= 2:
-
-                        features = SimpleImputer(
-                            strategy="median"
-                        ).fit_transform(features)
-
-                        features = StandardScaler().fit_transform(
-                            features
-                        )
-
-                        cluster_count = min(
-                            3,
-                            len(features) - 1
-                        )
-
-                        labels = KMeans(
-                            n_clusters=cluster_count,
-                            random_state=42,
-                            n_init=10
-                        ).fit_predict(features)
-
-                        st.write(
-                            f"Clusters created: {cluster_count}"
-                        )
-
-                        if 1 < len(set(labels)) < len(labels):
-
-                            score = silhouette_score(
-                                features,
-                                labels,
-                                sample_size=min(
-                                    len(labels),
-                                    2000
-                                ),
-                                random_state=42
-                            )
-
-                            st.metric(
-                                "Silhouette Score",
-                                f"{score:.3f}"
-                            )
-
-                        st.dataframe(
-                            pd.Series(
-                                labels,
-                                name="Cluster"
-                            )
-                            .value_counts()
-                            .sort_index()
-                            .rename_axis("Cluster")
-                            .reset_index(name="Records"),
-                            use_container_width=True
-                        )
-
-                    else:
-
-                        st.info(
-                            "At least two usable numeric "
-                            "columns are required."
-                        )
-
-                except Exception:
-
-                    st.warning(
-                        "K-Means could not be calculated."
-                    )
-
-            else:
-
-                st.info(
-                    "K-Means requires at least 3 rows "
-                    "and 2 numeric columns."
-                )
-
-            # ------------------------------
-            # RANDOM FOREST
-            # ------------------------------
-
-            st.markdown("**2. Random Forest Classification**")
-
-            target_candidates = [
-                c for c in analysis_df.columns
-                if 2 <= analysis_df[c].nunique(dropna=True)
-                <= max(20, int(len(analysis_df) * 0.5))
-            ]
-
-            if target_candidates and len(analysis_df) >= 10:
-
-                target = st.selectbox(
-                    "Choose Target Column",
-                    target_candidates,
-                    key="rf_target"
-                )
-
-                if st.button("Evaluate Random Forest"):
-
+                    v=d.dropna(subset=['CustomerID','InvoiceNo','InvoiceDate']).copy()
+                    v=v[(v['Quantity']>0)&(v['Revenue']>0)]
+                    if len(v):
+                        r=v.groupby('CustomerID').agg(LastPurchase=('InvoiceDate','max'),Frequency=('InvoiceNo','nunique'),Monetary=('Revenue','sum'))
+                        r['Recency']=(v['InvoiceDate'].max()+pd.Timedelta(days=1)-r['LastPurchase']).dt.days
+                        if len(r)>=3:
+                            x=StandardScaler().fit_transform(np.log1p(r[['Recency','Frequency','Monetary']]))
+                            k=min(4,len(r)-1,len(np.unique(x,axis=0)))
+                            if k>=2:
+                                labels=KMeans(n_clusters=k,random_state=42,n_init=10).fit_predict(x)
+                                r['Cluster']=labels; segments=r.reset_index()
+                                st.dataframe(segments,use_container_width=True)
+                                try:
+                                    score=silhouette_score(x,labels,sample_size=min(1000,len(r)),random_state=42)
+                                    st.metric('Silhouette Score',f'{score:.3f}')
+                                except ValueError: st.info('Silhouette score unavailable for this sample.')
+                                st.caption('Cluster numbers are labels, not rankings. Silhouette is not accuracy.')
+                                st.download_button('Download Customer Segments',segments.to_csv(index=False).encode(),file_name='customer_segments_analysis.csv',mime='text/csv')
+                            else: st.info('Not enough distinct customer profiles.')
+                        else: st.info('At least three customers are required.')
+                    else: st.info('No valid dated purchases.')
+                except Exception as e: st.warning(f'Clustering unavailable: {e}')
+            else: st.info('CustomerID, InvoiceNo and InvoiceDate are required.')
+            st.markdown('**2. Random Forest Classification**')
+            candidates=[c for c in d.columns if c not in ['InvoiceDate','YearMonth'] and 2<=d[c].nunique(dropna=True)<=min(20,max(2,len(d)//2))]
+            if len(d)>=10 and candidates:
+                target=st.selectbox('Choose Target Column',candidates,key='rf_target')
+                if st.button('Evaluate Random Forest'):
+                    st.session_state.pop('rf_result',None)
                     try:
-
                         from sklearn.ensemble import RandomForestClassifier
                         from sklearn.model_selection import train_test_split
-                        from sklearn.preprocessing import LabelEncoder
                         from sklearn.impute import SimpleImputer
-                        from sklearn.metrics import (
-                            accuracy_score,
-                            precision_score,
-                            recall_score,
-                            f1_score
-                        )
-
-                        rf_data = analysis_df.dropna(
-                            subset=[target]
-                        ).copy()
-
-                        y = rf_data[target].astype(str)
-
-                        X = rf_data.drop(
-                            columns=[target]
-                        ).select_dtypes(include="number")
-
-                        X = X.replace(
-                            [float("inf"), float("-inf")],
-                            float("nan")
-                        )
-
-                        X = X.dropna(
-                            axis=1,
-                            how="all"
-                        )
-
-                        if X.empty:
-
-                            st.warning(
-                                "Numeric feature columns are required."
-                            )
-
-                        elif (
-                            y.nunique() < 2
-                            or y.value_counts().min() < 2
-                        ):
-
-                            st.warning(
-                                "Each target class needs at least "
-                                "two records."
-                            )
-
-                        else:
-
-                            encoder = LabelEncoder()
-
-                            y_encoded = encoder.fit_transform(y)
-
-                            X_train, X_test, y_train, y_test = (
-                                train_test_split(
-                                    X,
-                                    y_encoded,
-                                    test_size=0.25,
-                                    random_state=42,
-                                    stratify=y_encoded
-                                )
-                            )
-
-                            imputer = SimpleImputer(
-                                strategy="median"
-                            )
-
-                            X_train = imputer.fit_transform(X_train)
-                            X_test = imputer.transform(X_test)
-
-                            model = RandomForestClassifier(
-                                n_estimators=100,
-                                random_state=42,
-                                class_weight="balanced"
-                            )
-
-                            model.fit(X_train, y_train)
-
-                            predictions = model.predict(X_test)
-
-                            m1, m2, m3, m4 = st.columns(4)
-
-                            m1.metric(
-                                "Accuracy",
-                                f"{accuracy_score(y_test, predictions)*100:.2f}%"
-                            )
-
-                            m2.metric(
-                                "Precision",
-                                f"{precision_score(y_test, predictions, average='weighted', zero_division=0)*100:.2f}%"
-                            )
-
-                            m3.metric(
-                                "Recall",
-                                f"{recall_score(y_test, predictions, average='weighted', zero_division=0)*100:.2f}%"
-                            )
-
-                            m4.metric(
-                                "F1 Score",
-                                f"{f1_score(y_test, predictions, average='weighted', zero_division=0)*100:.2f}%"
-                            )
-
-                            st.caption(
-                                "Evaluation metrics are calculated "
-                                "on held-out test data."
-                            )
-
-                    except Exception:
-
-                        st.warning(
-                            "Random Forest could not be evaluated. "
-                            "Check the target classes and dataset size."
-                        )
-
-            else:
-
-                st.info(
-                    "Random Forest requires at least 10 rows "
-                    "and a suitable classification target."
-                )
-
-            # ------------------------------
-            # APRIORI
-            # ------------------------------
-
-            st.markdown("**3. Apriori Association Rules**")
-
-            if {"InvoiceNo", "Description"}.issubset(
-                analysis_df.columns
-            ):
-
-                if st.button("Generate Apriori Recommendations"):
-
-                    try:
-
-                        from mlxtend.frequent_patterns import (
-                            apriori,
-                            association_rules
-                        )
-
-                        basket = analysis_df.dropna(
-                            subset=["InvoiceNo", "Description"]
-                        )
-
-                        basket = (
-                            basket.groupby(
-                                ["InvoiceNo", "Description"]
-                            )
-                            .size()
-                            .unstack(fill_value=0)
-                            .gt(0)
-                        )
-
-                        if (
-                            basket.shape[0] < 2
-                            or basket.shape[1] < 2
-                        ):
-
-                            st.warning(
-                                "Multiple orders and products are required."
-                            )
-
-                        else:
-
-                            frequent = apriori(
-                                basket,
-                                min_support=0.01,
-                                use_colnames=True
-                            )
-
-                            if frequent.empty:
-
-                                st.info(
-                                    "No frequent itemsets found."
-                                )
-
-                            else:
-
-                                rules = association_rules(
-                                    frequent,
-                                    metric="confidence",
-                                    min_threshold=0.1
-                                )
-
-                                if rules.empty:
-
-                                    st.info(
-                                        "No association rules found."
-                                    )
-
-                                else:
-
-                                    rules = rules.sort_values(
-                                        ["confidence", "lift"],
-                                        ascending=False
-                                    ).head(10).copy()
-
-                                    rules["antecedents"] = (
-                                        rules["antecedents"]
-                                        .apply(
-                                            lambda x: ", ".join(
-                                                map(str, x)
-                                            )
-                                        )
-                                    )
-
-                                    rules["consequents"] = (
-                                        rules["consequents"]
-                                        .apply(
-                                            lambda x: ", ".join(
-                                                map(str, x)
-                                            )
-                                        )
-                                    )
-
-                                    st.dataframe(
-                                        rules[
-                                            [
-                                                "antecedents",
-                                                "consequents",
-                                                "support",
-                                                "confidence",
-                                                "lift"
-                                            ]
-                                        ],
-                                        use_container_width=True
-                                    )
-
-                                    st.caption(
-                                        "Apriori uses support, "
-                                        "confidence and lift."
-                                    )
-
-                    except Exception:
-
-                        st.warning(
-                            "Apriori could not be run "
-                            "on this dataset."
-                        )
-
-            else:
-
-                st.info(
-                    "InvoiceNo and Description columns "
-                    "are required for Apriori."
-                )
-
-            st.download_button(
-                "Download Analyzed Data",
-                analysis_df.to_csv(index=False).encode("utf-8"),
-                file_name="realtime_analyzed_data.csv",
-                mime="text/csv"
-            )
-
-
-# ==========================================
-# FOOTER
-# ==========================================
-
-st.markdown("---")
-
-st.markdown("""
-<div style="
-    text-align:center;
-    color:#123B66;
-    font-weight:bold;
-    padding:10px;
-">
-    Data to Decision - Business Recommendation System
-    | Machine Learning Project
-</div>
-""", unsafe_allow_html=True)
+                        from sklearn.metrics import accuracy_score,precision_score,recall_score,f1_score
+                        v=d.dropna(subset=[target]); y=v[target].astype(str)
+                        x=v.drop(columns=[target]).select_dtypes(include='number').replace([np.inf,-np.inf],np.nan).dropna(axis=1,how='all')
+                        if x.empty or y.nunique()<2 or y.value_counts().min()<2: raise ValueError('Need numeric features and at least two records per class.')
+                        xt,xv,yt,yv=train_test_split(x,y,test_size=0.25,random_state=42,stratify=y)
+                        imp=SimpleImputer(strategy='median'); xt=imp.fit_transform(xt); xv=imp.transform(xv)
+                        model=RandomForestClassifier(n_estimators=100,random_state=42,class_weight='balanced'); model.fit(xt,yt); pred=model.predict(xv)
+                        st.session_state.rf_result={'target':target,'Accuracy':accuracy_score(yv,pred),'Precision':precision_score(yv,pred,average='weighted',zero_division=0),'Recall':recall_score(yv,pred,average='weighted',zero_division=0),'F1 Score':f1_score(yv,pred,average='weighted',zero_division=0)}
+                    except Exception as e: st.warning(f'Random Forest unavailable: {e}')
+                result=st.session_state.get('rf_result')
+                if result and result['target']==target:
+                    for col,key in zip(st.columns(4),['Accuracy','Precision','Recall','F1 Score']): col.metric(key,f'{result[key]*100:.2f}%')
+                    st.caption('Weighted metrics on held-out test data. Avoid targets derived from the input features.')
+            else: st.info('Random Forest needs at least 10 rows and a suitable target column.')
+            st.markdown('**3. Apriori Association Rules**')
+            if 'InvoiceNo' in d:
+                try:
+                    from mlxtend.frequent_patterns import apriori
+                    v=d[(d['Quantity']>0)&(d['Revenue']>0)].dropna(subset=['InvoiceNo','Description'])
+                    top=v['Description'].value_counts().head(40).index
+                    v=v[v['Description'].isin(top)]
+                    invoices=v['InvoiceNo'].drop_duplicates().tail(2000)
+                    v=v[v['InvoiceNo'].isin(invoices)]
+                    basket=pd.crosstab(v['InvoiceNo'],v['Description']).gt(0)
+                    st.caption(f'Up to 40 products and 2,000 invoices; {len(basket):,} baskets used.')
+                    if len(basket)>=2 and basket.shape[1]>=2:
+                        sets=apriori(basket,min_support=0.02,use_colnames=True,max_len=2)
+                        supports=dict(zip(sets['itemsets'],sets['support'])); rows=[]
+                        for items,support in supports.items():
+                            if len(items)==2:
+                                a,b=tuple(items)
+                                for first,second in ((a,b),(b,a)):
+                                    sa=supports.get(frozenset([first]),0); sb=supports.get(frozenset([second]),0)
+                                    if sa and sb and support/sa>=0.1:
+                                        rows.append({'Product':first,'Recommended_Product':second,'Support':support,'Confidence (%)':100*support/sa,'Lift':support/sa/sb})
+                        if rows:
+                            rules=pd.DataFrame(rows).sort_values('Lift',ascending=False)
+                            st.dataframe(rules,use_container_width=True)
+                            st.download_button('Download Recommendation Rules',rules.to_csv(index=False).encode(),file_name='recommendation_rules.csv',mime='text/csv')
+                        else: st.info('No rules meet the thresholds.')
+                    else: st.info('At least two baskets and two products are needed.')
+                except Exception as e: st.warning(f'Apriori unavailable: {e}')
+            else: st.info('InvoiceNo is required for Apriori.')
+            st.markdown('---'); st.subheader('Download Complete Analysis Report')
+            summary={'Total Revenue (GBP)':revenue,'Total Units':units,'Unique Products':products,'Silhouette Score':score if score is not None else 'Unavailable'}
+            result=st.session_state.get('rf_result')
+            if result and candidates and result['target']==target: summary.update({'RF '+k:v for k,v in result.items()})
+            buf=io.BytesIO()
+            with zipfile.ZipFile(buf,'w',zipfile.ZIP_DEFLATED) as z:
+                z.writestr('business_summary.csv',pd.DataFrame([summary]).to_csv(index=False))
+                z.writestr('analyzed_data.csv',d.to_csv(index=False))
+                z.writestr('product_sales.csv',product_sales.rename('Revenue').reset_index().to_csv(index=False))
+                if segments is not None: z.writestr('customer_segments.csv',segments.to_csv(index=False))
+                if rules is not None: z.writestr('recommendation_rules.csv',rules.to_csv(index=False))
+            st.download_button('Download Complete Analysis Report (ZIP)',buf.getvalue(),file_name='complete_business_analysis.zip',mime='application/zip')
+            try:
+                st.download_button('Download Analysis Report (PDF)',build_analysis_pdf(d,product_sales,segments,rules,score),file_name='business_analysis_report.pdf',mime='application/pdf')
+            except Exception as e: st.warning(f'PDF export unavailable: {e}')
+st.markdown('---')
+st.caption('Data to Decision - Business Recommendation System | Machine Learning Project')

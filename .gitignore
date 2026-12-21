@@ -1,0 +1,34 @@
+# Protect login credentials
+.streamlit/secrets.toml
+
+# Python temporary files
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Environment files
+.env
+
+# Application logs
+streamlit_log.txt
+
+# Local backup files
+app_before_*.py
+
+
+# Final application backups
+app_final_verified_*.py
+app_from_github.py
+
+# Temporary Jupyter notebooks
+Untitled*.ipynb
+
+# Student-related files
+students.xlsx
+student_management.xlsx
+
+# Local notebook security backups
+notebooks/*_before_security_cleanup.ipynb
+
+Business_Dashboard_Redesign.ipynb
+Login_Credential_Generator.ipynb
