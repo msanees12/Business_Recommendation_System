@@ -92,21 +92,26 @@ def admin_client():
 
 
 def show_database_error(error):
+   def show_database_error(error):
+
+    st.error("Supabase connection failed.")
+
+    st.write("Error Type:", type(error).__name__)
+
+    if isinstance(error, KeyError):
+        st.warning(
+            "A required Streamlit secret is missing."
+        )
+
     code = getattr(error, "code", None)
 
     if code:
-        st.error(f"Database error code: {code}")
+        st.write("Database Error Code:", code)
 
     message = getattr(error, "message", None)
 
     if message:
-        st.write("Error:", message)
-    else:
-        st.info(
-            "Check the Supabase connection, table permissions "
-            "and Streamlit secrets."
-        )
-
+        st.write("Database Error:", message)
 
 # ==========================================
 # ADMIN AUTHENTICATION
