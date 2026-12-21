@@ -92,15 +92,13 @@ def admin_client():
 
 
 def show_database_error(error):
-   def show_database_error(error):
-
-    st.error("Supabase connection failed.")
+    st.error("Supabase database operation failed.")
 
     st.write("Error Type:", type(error).__name__)
 
     if isinstance(error, KeyError):
         st.warning(
-            "A required Streamlit secret is missing."
+            "A required Streamlit secret or database column is missing."
         )
 
     code = getattr(error, "code", None)
@@ -112,6 +110,9 @@ def show_database_error(error):
 
     if message:
         st.write("Database Error:", message)
+    else:
+        st.write("Error Details:", str(error))
+
 
 # ==========================================
 # ADMIN AUTHENTICATION
@@ -239,6 +240,7 @@ if not st.session_state.authenticated:
                 if submit:
 
                     if not username or not password:
+
                         st.warning(
                             "Enter your username and password."
                         )
@@ -313,7 +315,9 @@ if not st.session_state.authenticated:
                                         username=username,
                                         role="user",
                                         user_id=str(p["id"]),
-                                        full_name=p["full_name"],
+                                        full_name=p.get(
+                                            "full_name", username
+                                        ),
                                         email=p["email"]
                                     )
 
@@ -326,6 +330,7 @@ if not st.session_state.authenticated:
                                     )
 
                         except Exception:
+
                             st.error(
                                 "Login failed. Check your credentials "
                                 "and email confirmation."
@@ -516,14 +521,12 @@ if page == "Admin User Management":
         approval_popup()
 
     try:
-
         client = admin_client()
 
         response = (
             client
             .table("user_profiles")
             .select("*")
-            .order("created_at", desc=True)
             .execute()
         )
 
@@ -531,17 +534,17 @@ if page == "Admin User Management":
 
         pending = [
             u for u in users
-            if u.get("status") == "pending"
+            if str(u.get("status", "")).lower() == "pending"
         ]
 
         approved = [
             u for u in users
-            if u.get("status") == "approved"
+            if str(u.get("status", "")).lower() == "approved"
         ]
 
         rejected = [
             u for u in users
-            if u.get("status") == "rejected"
+            if str(u.get("status", "")).lower() == "rejected"
         ]
 
         metrics = [
@@ -606,7 +609,7 @@ if page == "Admin User Management":
 
                         st.write(
                             "Registered:",
-                            u.get("created_at", "")
+                            u.get("created_at", "Not available")
                         )
 
                         st.write(
@@ -635,7 +638,6 @@ if page == "Admin User Management":
                                 ):
 
                                     try:
-
                                         result = (
                                             client
                                             .table("user_profiles")
@@ -1249,10 +1251,16 @@ elif page == "Customer Segmentation":
                 f"({n / len(customer_df) * 100:.2f}%)"
             )
 
+    elif "Cluster" in customer_df:
+
+        counts = customer_df["Cluster"].value_counts()
+
+        st.bar_chart(counts)
+
     else:
 
         st.warning(
-            "Customer_Segment column is missing."
+            "Customer segmentation column is missing."
         )
 
     st.dataframe(
@@ -1273,16 +1281,28 @@ elif page == "Product Recommendations":
         "Products frequently purchased together using Apriori."
     )
 
-    if {
+    r = recommendation_df.copy()
+
+    r = r.rename(columns={
+        "Confidence": "confidence",
+        "Lift": "lift",
+        "Confidence (%)": "confidence",
+        "Recommended Product": "Recommended_Product"
+    })
+
+    required_rules = {
         "Product",
         "Recommended_Product",
         "confidence",
         "lift"
-    }.issubset(recommendation_df.columns):
+    }
+
+    if required_rules.issubset(r.columns):
 
         products = sorted(
-            recommendation_df["Product"]
+            r["Product"]
             .dropna()
+            .astype(str)
             .unique()
             .tolist()
         )
@@ -1296,39 +1316,60 @@ elif page == "Product Recommendations":
 
             if st.button("Get Recommendations"):
 
-                r = (
-                    recommendation_df[
-                        recommendation_df["Product"] == product
+                result = (
+                    r[
+                        r["Product"].astype(str) == product
                     ]
-                    .sort_values(
+                    .copy()
+                )
+
+                result["confidence"] = pd.to_numeric(
+                    result["confidence"],
+                    errors="coerce"
+                )
+
+                result["lift"] = pd.to_numeric(
+                    result["lift"],
+                    errors="coerce"
+                )
+
+                result = (
+                    result.sort_values(
                         ["confidence", "lift"],
                         ascending=False
                     )
                     .drop_duplicates("Recommended_Product")
                     .head(5)
-                    .copy()
                 )
 
-                r = r[[
+                result = result[[
                     "Recommended_Product",
                     "confidence",
                     "lift"
-                ]]
+                ]].copy()
 
-                r["confidence"] = (
-                    r["confidence"] * 100
-                ).round(2)
+                if result["confidence"].max() <= 1:
 
-                r["lift"] = r["lift"].round(2)
+                    result["confidence"] = (
+                        result["confidence"] * 100
+                    )
 
-                r.columns = [
+                result["confidence"] = (
+                    result["confidence"].round(2)
+                )
+
+                result["lift"] = (
+                    result["lift"].round(2)
+                )
+
+                result.columns = [
                     "Recommended Product",
                     "Confidence (%)",
                     "Lift"
                 ]
 
                 st.dataframe(
-                    r,
+                    result,
                     use_container_width=True
                 )
 
@@ -1340,6 +1381,11 @@ elif page == "Product Recommendations":
 
         st.warning(
             "Required recommendation columns are missing."
+        )
+
+        st.write(
+            "Available columns:",
+            recommendation_df.columns.tolist()
         )
 
 
@@ -1886,6 +1932,8 @@ elif page == "Real-Time Data Analyzer":
                 <= min(20, max(2, len(d) // 2))
             ]
 
+            target = None
+
             if len(d) >= 10 and candidates:
 
                 target = st.selectbox(
@@ -2206,7 +2254,7 @@ elif page == "Real-Time Data Analyzer":
 
             if (
                 result
-                and candidates
+                and target is not None
                 and result["target"] == target
             ):
 
