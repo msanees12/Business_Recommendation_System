@@ -753,6 +753,12 @@ elif page == "🚀 Real-Time Data Analyzer":
         ]
     )
 
+    # Keep the analyzed data across Streamlit reruns (e.g. ML and download clicks).
+    if st.session_state.get("analyzer_mode") != mode:
+        st.session_state.analyzer_mode = mode
+        st.session_state.pop("analyzer_data", None)
+        st.session_state.pop("analyzer_ml_run", None)
+
     new_df = None
 
     if mode == "Manual Data Entry":
@@ -871,8 +877,11 @@ elif page == "🚀 Real-Time Data Analyzer":
                 st.error(f"Unable to read file: {e}")
 
     if new_df is not None:
+        st.session_state.analyzer_data = prepare_sales_data(new_df)
+        st.session_state.analyzer_ml_run = False
 
-        new_df = prepare_sales_data(new_df)
+    new_df = st.session_state.get("analyzer_data")
+    if new_df is not None:
 
         st.success("Data analyzed successfully!")
 
@@ -928,6 +937,9 @@ elif page == "🚀 Real-Time Data Analyzer":
         st.markdown("---")
         st.subheader("Machine Learning Analysis")
         if st.button("Run Machine Learning Analysis"):
+            st.session_state.analyzer_ml_run = True
+
+        if st.session_state.get("analyzer_ml_run", False):
             import numpy as np
             if all(c in new_df.columns for c in ["CustomerID", "InvoiceNo", "InvoiceDate"]):
                 from sklearn.cluster import KMeans
