@@ -2,11 +2,6 @@
 import streamlit as st
 import pandas as pd
 from pathlib import Path
-from supabase import create_client
-import hashlib
-import hmac
-import secrets
-import re
 
 # --------------------------------------------------
 # PAGE CONFIGURATION
@@ -19,101 +14,58 @@ st.set_page_config(
 )
 
 # --------------------------------------------------
-# SECURE SUPABASE CONNECTION
-# --------------------------------------------------
-
-@st.cache_resource
-def get_supabase_client():
-    return create_client(
-        st.secrets["supabase"]["url"],
-        st.secrets["supabase"]["secret_key"]
-    )
-
-supabase = get_supabase_client()
-
-# --------------------------------------------------
-# MODERN DARK NAVY AND BLUE THEME
+# MODERN BLUE AND WHITE THEME
 # --------------------------------------------------
 
 st.markdown("""
-
 <style>
 .stApp {
-    background: #080B12;
-    color: #F8FAFC;
+    background-color: #F5F8FC;
+    color: #183153;
 }
-
-[data-testid="stHeader"] {
-    background: #080B12;
+h1, h2, h3, h4, h5, h6 {
+    color: #123B66 !important;
 }
-
 [data-testid="stSidebar"] {
-    background: #101522;
+    background-color: #E8F1FB;
 }
-
-[data-testid="stSidebar"] * {
-    color: #F8FAFC;
-}
-
-h1, h2, h3, h4 {
-    color: #F8FAFC !important;
-}
-
-p, label, .stMarkdown {
-    color: #CBD5E1;
-}
-
 [data-testid="stMetric"] {
-    background: #171E2B;
-    border: 1px solid #26364D;
-    padding: 20px;
-    border-radius: 14px;
-}
-
-[data-testid="stMetricValue"] {
-    color: #00D9FF;
-}
-
-[data-testid="stMetricLabel"] {
-    color: #CBD5E1;
-}
-
-.stButton > button,
-.stFormSubmitButton > button {
-    background: #2563EB;
-    color: white;
-    border: none;
-    border-radius: 9px;
-}
-
-.stButton > button:hover,
-.stFormSubmitButton > button:hover {
-    background: #00A9D6;
-    color: white;
-}
-
-input, textarea, [data-baseweb="select"] > div {
-    background: #171E2B;
-    color: #F8FAFC;
-}
-
-[data-testid="stDataFrame"] {
-    border: 1px solid #26364D;
+    background: #FFFFFF;
+    border: 1px solid #D5E2F0;
+    padding: 18px;
     border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(18, 59, 102, 0.05);
 }
-
+.stButton > button, .stDownloadButton > button {
+    background: #1769AA;
+    color: white !important;
+    border: 1px solid #1769AA;
+    border-radius: 8px;
+    font-weight: 600;
+}
+.stButton > button:hover, .stDownloadButton > button:hover {
+    background: #0F4C81;
+    border-color: #0F4C81;
+}
+input, textarea {
+    background-color: #FFFFFF !important;
+    color: #183153 !important;
+}
+[data-baseweb="select"] > div {
+    background-color: #FFFFFF !important;
+    color: #183153 !important;
+}
+[data-testid="stDataFrame"] {
+    background: #FFFFFF;
+}
 [data-testid="stAlert"] {
     border-radius: 10px;
 }
-
-a {
-    color: #00D9FF !important;
-}
 </style>
-
 """, unsafe_allow_html=True)
 
 
+# --------------------------------------------------
 # LOGIN AND ROLE AUTHENTICATION
 # --------------------------------------------------
 
@@ -136,13 +88,10 @@ def verify_password(password: str, salt_hex: str, expected_hash: str) -> bool:
 
 
 def authenticate(username: str, password: str):
-    """Authenticate existing and approved registered users."""
-
-    # Preserve the existing Admin and User accounts.
+    """Return the user's role when credentials are valid; otherwise None."""
     for role in ("admin", "user"):
         try:
             account = st.secrets["auth"][role]
-
             if (
                 username == account["username"]
                 and verify_password(
@@ -152,86 +101,9 @@ def authenticate(username: str, password: str):
                 )
             ):
                 return role
-
         except (KeyError, TypeError):
             continue
-
-    # Check approved registered accounts in Supabase.
-    try:
-        response = (
-            supabase.table("user_registrations")
-            .select("username, password_hash, salt, status")
-            .eq("username", username.strip())
-            .eq("status", "approved")
-            .limit(1)
-            .execute()
-        )
-
-        if response.data:
-            account = response.data[0]
-
-            if verify_password(
-                password,
-                account["salt"],
-                account["password_hash"]
-            ):
-                return "user"
-
-    except Exception:
-        return None
-
     return None
-
-
-
-# --------------------------------------------------
-# NEW USER REGISTRATION
-# --------------------------------------------------
-
-def register_new_user(full_name, email, username, password, confirm_password):
-
-    full_name = full_name.strip()
-    email = email.strip().lower()
-    username = username.strip()
-
-    if not full_name:
-        return "Please enter your full name."
-
-    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
-        return "Please enter a valid email address."
-
-    if len(username) < 3:
-        return "Username must contain at least 3 characters."
-
-    if len(password) < 8:
-        return "Password must contain at least 8 characters."
-
-    if password != confirm_password:
-        return "Passwords do not match."
-
-    salt = secrets.token_hex(16)
-
-    password_hash = hashlib.pbkdf2_hmac(
-        "sha256",
-        password.encode("utf-8"),
-        bytes.fromhex(salt),
-        310000
-    ).hex()
-
-    try:
-        supabase.table("user_registrations").insert({
-            "full_name": full_name,
-            "email": email,
-            "username": username,
-            "password_hash": password_hash,
-            "salt": salt,
-            "status": "pending"
-        }).execute()
-
-        return "SUCCESS: Registration submitted for admin approval."
-
-    except Exception:
-        return "Registration failed. Username or email may already exist."
 
 
 if "authenticated" not in st.session_state:
@@ -271,50 +143,6 @@ if not st.session_state.authenticated:
                 else:
                     st.error("Incorrect username or password. Please try again.")
 
-            st.markdown("---")
-            st.subheader("Create an Account")
-            st.write("New here? Register for an account below.")
-
-            with st.form("registration_form"):
-
-                registration_name = st.text_input("Full Name")
-                registration_email = st.text_input("Email Address")
-                registration_username = st.text_input("Choose Username")
-                registration_password = st.text_input(
-                    "Create Password",
-                    type="password"
-                )
-                registration_confirm = st.text_input(
-                    "Confirm Password",
-                    type="password"
-                )
-
-                registration_submitted = st.form_submit_button(
-                    "Create Account",
-                    use_container_width=True
-                )
-
-            if registration_submitted:
-
-                registration_result = register_new_user(
-                    registration_name,
-                    registration_email,
-                    registration_username,
-                    registration_password,
-                    registration_confirm
-                )
-
-                if registration_result.startswith("SUCCESS:"):
-
-                    st.success(registration_result)
-                    st.info(
-                        "Your account is awaiting Admin approval. "
-                        "You can log in after your registration is approved."
-                    )
-
-                else:
-                    st.error(registration_result)
-
     st.stop()
 
 
@@ -346,10 +174,6 @@ def load_data():
 
     recommendation_df = pd.read_csv(RECOMMENDATION_PATH)
 
-    # Create Revenue column from Sales if it is missing
-    if "Revenue" not in sales_df.columns:
-        sales_df["Revenue"] = sales_df["Sales"]
-
     if "YearMonth" not in sales_df.columns:
         sales_df["YearMonth"] = (
             sales_df["InvoiceDate"].dt.to_period("M").astype(str)
@@ -374,49 +198,12 @@ except Exception as e:
 # SIDEBAR NAVIGATION
 # --------------------------------------------------
 
-st.sidebar.markdown("""
-<div style="
-    background:linear-gradient(135deg,#111827,#172554);
-    padding:20px;
-    border-radius:14px;
-    border:1px solid #2563EB;
-    text-align:center;
-    margin-bottom:20px;">
-    <div style="font-size:32px;">📊</div>
-    <h3 style="color:#38BDF8;margin:5px 0;">
-        BUSINESS AI
-    </h3>
-    <p style="color:#94A3B8;font-size:12px;margin:0;">
-        INTELLIGENCE DASHBOARD
-    </p>
-</div>
-""", unsafe_allow_html=True)
+st.sidebar.title("📊 Business Dashboard")
 
-st.sidebar.markdown(f"""
-<div style="
-    background:#171E2B;
-    border:1px solid #26364D;
-    border-radius:12px;
-    padding:15px;
-    margin-bottom:15px;">
-    <p style="color:#94A3B8;font-size:12px;margin:0;">
-        SIGNED IN AS
-    </p>
-    <h4 style="color:#F8FAFC;margin:5px 0;">
-        👤 {st.session_state.username}
-    </h4>
-    <span style="
-        background:#123B70;
-        color:#38BDF8;
-        padding:4px 10px;
-        border-radius:20px;
-        font-size:11px;">
-        {st.session_state.role.upper()}
-    </span>
-</div>
-""", unsafe_allow_html=True)
+st.sidebar.markdown(f"**Signed in:** {st.session_state.username}")
+st.sidebar.caption(f"Role: {st.session_state.role.title()}")
 
-if st.sidebar.button("🚪  Log out", use_container_width=True):
+if st.sidebar.button("Log out", use_container_width=True):
     st.session_state.authenticated = False
     st.session_state.username = ""
     st.session_state.role = ""
@@ -424,205 +211,28 @@ if st.sidebar.button("🚪  Log out", use_container_width=True):
 
 st.sidebar.markdown("---")
 
-st.sidebar.markdown(
-    "<p style='color:#38BDF8;font-weight:bold;'>MAIN NAVIGATION</p>",
-    unsafe_allow_html=True
-)
-
-# Admin-only navigation option
-navigation_options = [
-    "Home",
-    "Data Analysis",
-    "Visualizations",
-    "Customer Segmentation",
-    "Product Recommendations",
-    "Business Insights",
-    "Download Reports"
-]
-
-if st.session_state.role == "admin":
-    navigation_options.append("User Management")
-
 page = st.sidebar.radio(
     "Navigation",
-    navigation_options
+    [
+        "Home",
+        "Data Analysis",
+        "Visualizations",
+        "Customer Segmentation",
+        "Product Recommendations",
+        "Business Insights",
+        "Download Reports",
+        "🚀 Real-Time Data Analyzer"
+    ]
 )
 
 st.sidebar.markdown("---")
 
-st.sidebar.markdown("""
-<div style="
-    background:#171E2B;
-    padding:12px;
-    border-radius:10px;
-    border:1px solid #26364D;">
-    <p style="color:#94A3B8;font-size:12px;text-align:center;margin:0;">
-        POWERED BY MACHINE LEARNING
-    </p>
-    <p style="color:#38BDF8;font-size:11px;text-align:center;margin:5px 0 0;">
-        From Data to Decisions
-    </p>
-</div>
-""", unsafe_allow_html=True)
+st.sidebar.info(
+    "Machine Learning Based Business Recommendation System"
+)
 
 
-# USER MANAGEMENT PAGE
 # --------------------------------------------------
-
-if page == "User Management":
-
-    # Security check: only Admin can access this page.
-    if st.session_state.role != "admin":
-        st.error("Access denied. Admin privileges are required.")
-        st.stop()
-
-    st.markdown("""
-        <div style="
-            background: linear-gradient(120deg, #101B35, #123B70);
-            padding: 28px;
-            border-radius: 16px;
-            margin-bottom: 25px;
-            border: 1px solid #2563EB;
-        ">
-            <h1 style="color:#FFFFFF;margin:0;">
-                User Management
-            </h1>
-            <p style="color:#CBD5E1;margin:8px 0 0 0;">
-                Review and manage new account registrations.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
-
-    st.subheader("Registered Users")
-
-    try:
-        response = (
-            supabase.table("user_registrations")
-            .select("id, full_name, email, username, status, created_at")
-            .order("created_at", desc=True)
-            .execute()
-        )
-
-        registrations = response.data
-
-        if registrations:
-
-            registrations_df = pd.DataFrame(registrations)
-
-            pending_count = sum(
-                user["status"] == "pending"
-                for user in registrations
-            )
-
-            approved_count = sum(
-                user["status"] == "approved"
-                for user in registrations
-            )
-
-            rejected_count = sum(
-                user["status"] == "rejected"
-                for user in registrations
-            )
-
-            col1, col2, col3 = st.columns(3)
-
-            col1.metric("Pending", pending_count)
-            col2.metric("Approved", approved_count)
-            col3.metric("Rejected", rejected_count)
-
-            st.markdown("---")
-
-            st.dataframe(
-                registrations_df[
-                    ["full_name", "email", "username", "status", "created_at"]
-                ],
-                use_container_width=True,
-                hide_index=True
-            )
-
-            st.markdown("---")
-            st.subheader("Review Registration Requests")
-
-            pending_users = [
-                user for user in registrations
-                if user["status"] == "pending"
-            ]
-
-            if pending_users:
-
-                for user in pending_users:
-
-                    with st.container(border=True):
-
-                        st.markdown(f"**{user['full_name']}**")
-                        st.write(f"Email: {user['email']}")
-                        st.write(f"Username: {user['username']}")
-
-                        approve_col, reject_col = st.columns(2)
-
-                        with approve_col:
-                            if st.button(
-                                "Approve",
-                                key=f"approve_{user['id']}",
-                                use_container_width=True
-                            ):
-
-                                try:
-                                    supabase.table(
-                                        "user_registrations"
-                                    ).update({
-                                        "status": "approved"
-                                    }).eq(
-                                        "id", user["id"]
-                                    ).eq(
-                                        "status", "pending"
-                                    ).execute()
-
-                                    st.success(
-                                        f"Account approved: {user['username']}"
-                                    )
-                                    st.rerun()
-
-                                except Exception:
-                                    st.error("Unable to approve this account.")
-
-                        with reject_col:
-                            if st.button(
-                                "Reject",
-                                key=f"reject_{user['id']}",
-                                use_container_width=True
-                            ):
-
-                                try:
-                                    supabase.table(
-                                        "user_registrations"
-                                    ).update({
-                                        "status": "rejected"
-                                    }).eq(
-                                        "id", user["id"]
-                                    ).eq(
-                                        "status", "pending"
-                                    ).execute()
-
-                                    st.warning(
-                                        f"Account rejected: {user['username']}"
-                                    )
-                                    st.rerun()
-
-                                except Exception:
-                                    st.error("Unable to reject this account.")
-
-            else:
-                st.info("There are no pending registrations.")
-
-        else:
-            st.info("No user registrations found.")
-
-    except Exception as e:
-        st.error("Unable to load registered users.")
-        st.code(str(e))
-
-
 # HOME PAGE
 # --------------------------------------------------
 
@@ -630,27 +240,26 @@ if page == "Home":
 
     st.title("📊 Business Recommendation System")
 
-    st.markdown("""
-    <p style="color:#94A3B8; font-size:16px;">
-    From Data to Decisions: The Power of Machine Learning in Business Recommendations
-    </p>
-    """, unsafe_allow_html=True)
+    st.subheader(
+        "From Data to Decisions: The Power of Machine Learning in Business Recommendations"
+    )
 
     st.markdown("""
     <div style="
-        background:linear-gradient(110deg,#101B35,#123B70,#075985);
-        padding:22px;
-        border-radius:14px;
-        border:1px solid #1677C8;
-        margin:15px 0 25px 0;">
-        <h3 style="color:#FFFFFF; margin:0;">
-            Welcome to Your Business Intelligence Dashboard
-        </h3>
-        <p style="color:#BAE6FD; margin:8px 0 0 0;">
-            Monitor performance, understand customers and discover business opportunities.
-        </p>
+        background-color: #BDE6F5;
+        color: #123B66;
+        padding: 18px;
+        border-radius: 10px;
+        border: 2px solid #6CB6D8;
+        font-weight: bold;
+        text-align: center;
+        font-size: 18px;
+    ">
+        Your Business Recommendation System is ready!
     </div>
     """, unsafe_allow_html=True)
+
+    st.write("")
 
     total_revenue = sales_df["Revenue"].sum()
     total_orders = sales_df["InvoiceNo"].nunique()
@@ -658,114 +267,41 @@ if page == "Home":
     total_products = sales_df["Description"].nunique()
     total_countries = sales_df["Country"].nunique()
 
-    st.subheader("Business Performance Overview")
-
-    def dashboard_card(label, value, accent):
-        st.markdown(f"""
-        <div style="
-            background:#171E2B;
-            border:1px solid #26364D;
-            border-left:4px solid {accent};
-            border-radius:12px;
-            padding:20px;
-            min-height:115px;
-            margin-bottom:12px;">
-            <p style="color:#94A3B8; font-size:14px; margin:0;">
-                {label}
-            </p>
-            <h2 style="color:{accent}; margin:10px 0 0 0;">
-                {value}
-            </h2>
-        </div>
-        """, unsafe_allow_html=True)
-
     col1, col2, col3 = st.columns(3)
 
-    with col1:
-        dashboard_card("TOTAL REVENUE", f"£{total_revenue:,.2f}", "#00D9FF")
-
-    with col2:
-        dashboard_card("TOTAL ORDERS", f"{total_orders:,}", "#3B82F6")
-
-    with col3:
-        dashboard_card("TOTAL CUSTOMERS", f"{total_customers:,}", "#A78BFA")
+    col1.metric("Total Revenue", f"£{total_revenue:,.2f}")
+    col2.metric("Total Orders", f"{total_orders:,}")
+    col3.metric("Total Customers", f"{total_customers:,}")
 
     col4, col5, col6 = st.columns(3)
 
-    with col4:
-        dashboard_card("UNIQUE PRODUCTS", f"{total_products:,}", "#22D3EE")
-
-    with col5:
-        dashboard_card("COUNTRIES", f"{total_countries:,}", "#38BDF8")
-
-    with col6:
-        dashboard_card(
-            "RECOMMENDATION RULES",
-            f"{len(recommendation_df):,}",
-            "#34D399"
-        )
+    col4.metric("Unique Products", f"{total_products:,}")
+    col5.metric("Countries", f"{total_countries:,}")
+    col6.metric("Recommendation Rules", f"{len(recommendation_df):,}")
 
     st.markdown("---")
 
     st.subheader("Project Modules")
 
-    modules = [
-        ("📊", "Data Analysis", "Explore sales records and business performance."),
-        ("📈", "Sales Visualizations", "Understand revenue trends and product performance."),
-        ("👥", "Customer Segmentation", "Discover customer groups using K-Means clustering."),
-        ("🛍️", "Product Recommendations", "Discover product associations using Apriori."),
-        ("💡", "Business Insights", "Explore important business findings."),
-        ("📥", "Download Reports", "Export project analysis and reports.")
-    ]
-
-    for row_start in range(0, len(modules), 3):
-        cols = st.columns(3)
-
-        for col, module in zip(cols, modules[row_start:row_start + 3]):
-            icon, title, description = module
-
-            with col:
-                st.markdown(f"""
-                <div style="
-                    background:#171E2B;
-                    border:1px solid #26364D;
-                    border-radius:12px;
-                    padding:18px;
-                    min-height:145px;
-                    margin-bottom:15px;">
-                    <h2 style="margin:0;">{icon}</h2>
-                    <h4 style="color:#38BDF8;">{title}</h4>
-                    <p style="color:#CBD5E1; font-size:13px;">
-                        {description}
-                    </p>
-                </div>
-                """, unsafe_allow_html=True)
+    st.write("""
+    1. Data Analysis
+    2. Sales Visualizations
+    3. Customer Segmentation using K-Means Clustering
+    4. Product Recommendations using Apriori Algorithm
+    5. Business Insights
+    6. Download Reports
+    """)
 
 
+# --------------------------------------------------
 # DATA ANALYSIS PAGE
 # --------------------------------------------------
 
 elif page == "Data Analysis":
 
-    st.markdown("""
-        <div style="
-            background: linear-gradient(120deg, #101B35, #123B70);
-            padding: 28px;
-            border-radius: 16px;
-            margin-bottom: 25px;
-            border: 1px solid #2563EB;
-        ">
-            <h1 style="color: #FFFFFF; margin: 0;">
-                📊 Data Analysis
-            </h1>
-            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
-                Explore sales performance and business data.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
+    st.title("📊 Data Analysis")
 
-    # COUNTRY FILTER
-    st.markdown("### 🌍 Country Filter")
+    st.write("Explore sales records and business performance.")
 
     available_countries = sorted(
         set(sales_df["Country"].dropna().unique().tolist()) | {"India"}
@@ -777,8 +313,11 @@ elif page == "Data Analysis":
     )
 
     if selected_country == "All Countries":
+
         filtered_df = sales_df.copy()
+
     else:
+
         filtered_df = sales_df[
             sales_df["Country"] == selected_country
         ].copy()
@@ -800,133 +339,40 @@ elif page == "Data Analysis":
         total_revenue = filtered_df["Revenue"].sum()
         total_orders = filtered_df["InvoiceNo"].nunique()
         total_products = filtered_df["Description"].nunique()
-        total_records = len(filtered_df)
 
-        # METRIC CARDS
-        st.markdown("### 📈 Business Performance")
+        col1, col2, col3 = st.columns(3)
 
-        col1, col2, col3, col4 = st.columns(4)
+        col1.metric("Total Revenue", f"£{total_revenue:,.2f}")
+        col2.metric("Total Orders", f"{total_orders:,}")
+        col3.metric("Unique Products", f"{total_products:,}")
 
-        metrics = [
-            (col1, "TOTAL REVENUE", f"£{total_revenue:,.2f}", "#00D9FF"),
-            (col2, "TOTAL ORDERS", f"{total_orders:,}", "#60A5FA"),
-            (col3, "UNIQUE PRODUCTS", f"{total_products:,}", "#A78BFA"),
-            (col4, "TOTAL RECORDS", f"{total_records:,}", "#34D399")
-        ]
+        st.markdown("---")
 
-        for column, label, value, accent in metrics:
-            with column:
-                st.markdown(f"""
-                    <div style="
-                        background: #171E2B;
-                        padding: 20px 15px;
-                        border-radius: 13px;
-                        border: 1px solid #29364A;
-                        border-top: 3px solid {accent};
-                        min-height: 115px;
-                    ">
-                        <p style="
-                            color: #94A3B8;
-                            font-size: 11px;
-                            font-weight: 700;
-                            margin: 0;
-                        ">{label}</p>
-                        <h2 style="
-                            color: #F8FAFC;
-                            font-size: 23px;
-                            margin: 12px 0 0 0;
-                        ">{value}</h2>
-                    </div>
-                """, unsafe_allow_html=True)
-
-        st.markdown("<br>", unsafe_allow_html=True)
-
-        # DATASET PREVIEW
-        st.markdown("### 📋 Sales Dataset Preview")
-
-        st.caption(
-            f"Showing the first 20 records from "
-            f"{len(filtered_df):,} filtered records."
-        )
+        st.subheader("Sales Dataset Preview")
 
         st.dataframe(
             filtered_df.head(20),
-            use_container_width=True,
-            hide_index=True
+            use_container_width=True
         )
 
-        # DATASET INFORMATION
-        st.markdown("### 🗂️ Dataset Information")
+        st.subheader("Dataset Information")
 
-        info_col1, info_col2 = st.columns(2)
+        st.write("Total Records:", f"{len(filtered_df):,}")
+        st.write("Total Columns:", len(filtered_df.columns))
 
-        with info_col1:
-            st.markdown(f"""
-                <div style="
-                    background: #171E2B;
-                    padding: 20px;
-                    border-radius: 12px;
-                    border: 1px solid #29364A;
-                ">
-                    <p style="color: #94A3B8; margin: 0;">
-                        TOTAL RECORDS
-                    </p>
-                    <h2 style="color: #00D9FF; margin: 8px 0;">
-                        {len(filtered_df):,}
-                    </h2>
-                </div>
-            """, unsafe_allow_html=True)
+        st.write("Available Columns:")
+        st.write(", ".join(filtered_df.columns))
 
-        with info_col2:
-            st.markdown(f"""
-                <div style="
-                    background: #171E2B;
-                    padding: 20px;
-                    border-radius: 12px;
-                    border: 1px solid #29364A;
-                ">
-                    <p style="color: #94A3B8; margin: 0;">
-                        TOTAL COLUMNS
-                    </p>
-                    <h2 style="color: #00D9FF; margin: 8px 0;">
-                        {len(filtered_df.columns)}
-                    </h2>
-                </div>
-            """, unsafe_allow_html=True)
-
-        st.markdown("#### Available Columns")
-
-        st.code(
-            " | ".join(filtered_df.columns),
-            language="text"
-        )
 
 # --------------------------------------------------
-
-
 # VISUALIZATIONS PAGE
 # --------------------------------------------------
 
 elif page == "Visualizations":
 
-    st.markdown("""
-        <div style="
-            background: linear-gradient(120deg, #101B35, #123B70);
-            padding: 28px;
-            border-radius: 16px;
-            margin-bottom: 25px;
-            border: 1px solid #2563EB;
-        ">
-            <h1 style="color: #FFFFFF; margin: 0;">
-                📈 Sales Visualizations
-            </h1>
-            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
-                Understand business performance through interactive charts.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
+    st.title("📈 Sales Visualizations")
 
-    st.markdown("### 📊 Monthly Revenue Analysis")
+    st.subheader("Monthly Revenue Analysis")
 
     monthly_revenue = (
         sales_df.groupby("YearMonth")["Revenue"]
@@ -934,51 +380,11 @@ elif page == "Visualizations":
         .sort_index()
     )
 
-    chart_col1, chart_col2 = st.columns([3, 1])
-
-    with chart_col1:
-        st.markdown("""
-            <div style="
-                background: #171E2B;
-                padding: 15px;
-                border-radius: 12px;
-                border: 1px solid #29364A;
-            ">
-                <p style="color: #00D9FF; font-weight: 600;">
-                    Monthly Revenue Trend
-                </p>
-            </div>
-        """, unsafe_allow_html=True)
-
-        st.line_chart(
-            monthly_revenue,
-            color="#00D9FF",
-            use_container_width=True
-        )
-
-    with chart_col2:
-        st.markdown("""
-            <div style="
-                background: #171E2B;
-                padding: 18px;
-                border-radius: 12px;
-                border: 1px solid #29364A;
-            ">
-                <p style="color: #94A3B8; font-size: 12px;">
-                    TOTAL REVENUE
-                </p>
-                <h2 style="color: #00D9FF;">
-                    £{:,.0f}
-                </h2>
-                <p style="color: #94A3B8; font-size: 12px;">
-                    Across all months
-                </p>
-            </div>
-        """.format(monthly_revenue.sum()), unsafe_allow_html=True)
+    st.line_chart(monthly_revenue)
 
     st.markdown("---")
 
-    st.markdown("### 🏆 Top 10 Best-Selling Products")
+    st.subheader("Top 10 Best-Selling Products")
 
     top_products = (
         sales_df.groupby("Description")["Quantity"]
@@ -987,28 +393,11 @@ elif page == "Visualizations":
         .head(10)
     )
 
-    st.markdown("""
-        <div style="
-            background: #171E2B;
-            padding: 15px;
-            border-radius: 12px;
-            border: 1px solid #29364A;
-        ">
-            <p style="color: #60A5FA; font-weight: 600;">
-                Products Ranked by Quantity Sold
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
-
-    st.bar_chart(
-        top_products,
-        color="#3B82F6",
-        use_container_width=True
-    )
+    st.bar_chart(top_products)
 
     st.markdown("---")
 
-    st.markdown("### 🌍 Top 10 Countries by Revenue")
+    st.subheader("Top 10 Countries by Revenue")
 
     top_countries = (
         sales_df.groupby("Country")["Revenue"]
@@ -1017,226 +406,73 @@ elif page == "Visualizations":
         .head(10)
     )
 
-    st.markdown("""
-        <div style="
-            background: #171E2B;
-            padding: 15px;
-            border-radius: 12px;
-            border: 1px solid #29364A;
-        ">
-            <p style="color: #00D9FF; font-weight: 600;">
-                Countries Ranked by Revenue
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
+    st.bar_chart(top_countries)
 
-    st.bar_chart(
-        top_countries,
-        color="#00D9FF",
-        use_container_width=True
-    )
 
 # --------------------------------------------------
-
-
 # CUSTOMER SEGMENTATION PAGE
 # --------------------------------------------------
 
 elif page == "Customer Segmentation":
 
-    st.markdown("""
-        <div style="
-            background: linear-gradient(120deg, #101B35, #123B70);
-            padding: 28px;
-            border-radius: 16px;
-            margin-bottom: 25px;
-            border: 1px solid #2563EB;
-        ">
-            <h1 style="color: #FFFFFF; margin: 0;">
-                👥 Customer Segmentation
-            </h1>
-            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
-                Discover customer groups using Machine Learning and K-Means.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
+    st.title("👥 Customer Segmentation")
 
-    st.markdown("### 🧠 Understanding Customer Groups")
-
-    st.info(
-        "The K-Means clustering algorithm groups customers "
-        "based on their purchasing behaviour."
+    st.write(
+        "Customers are grouped into different segments "
+        "using the K-Means clustering algorithm."
     )
 
-    if "Improved_Cluster" not in customer_df.columns:
+    if "Customer_Segment" not in customer_df.columns:
 
-        st.error("Improved_Cluster column is missing.")
+        st.error("Customer_Segment column is missing.")
 
     else:
 
         segment_counts = (
-            customer_df["Improved_Cluster"]
+            customer_df["Customer_Segment"]
             .value_counts()
         )
 
+        st.subheader("Customer Segment Distribution")
+
+        st.bar_chart(segment_counts)
+
+        st.markdown("---")
+
+        st.subheader("Customer Segment Details")
+
         total_customers = len(customer_df)
-        total_segments = len(segment_counts)
-
-        # SUMMARY METRICS
-        st.markdown("### 📊 Segmentation Overview")
-
-        col1, col2, col3 = st.columns(3)
-
-        metrics = [
-            (col1, "TOTAL CUSTOMERS", f"{total_customers:,}", "#00D9FF"),
-            (col2, "CUSTOMER SEGMENTS", f"{total_segments:,}", "#60A5FA"),
-            (col3, "LARGEST SEGMENT", f"{segment_counts.max():,}", "#34D399")
-        ]
-
-        for column, label, value, accent in metrics:
-            with column:
-                st.markdown(f"""
-                    <div style="
-                        background: #171E2B;
-                        padding: 20px;
-                        border-radius: 13px;
-                        border: 1px solid #29364A;
-                        border-top: 3px solid {accent};
-                    ">
-                        <p style="
-                            color: #94A3B8;
-                            font-size: 11px;
-                            font-weight: 700;
-                            margin: 0;
-                        ">{label}</p>
-                        <h2 style="
-                            color: #F8FAFC;
-                            margin: 12px 0 0 0;
-                        ">{value}</h2>
-                    </div>
-                """, unsafe_allow_html=True)
-
-        st.markdown("---")
-
-        # SEGMENT DISTRIBUTION
-        st.markdown("### 📈 Customer Segment Distribution")
-
-        st.caption(
-            "Number of customers belonging to each segment."
-        )
-
-        st.bar_chart(
-            segment_counts,
-            color="#00D9FF",
-            use_container_width=True
-        )
-
-        st.markdown("---")
-
-        # SEGMENT DETAILS
-        st.markdown("### 🎯 Customer Segment Details")
 
         for segment, count in segment_counts.items():
 
-            percentage = (
-                count / total_customers * 100
-                if total_customers else 0
-            )
+            percentage = count / total_customers * 100
 
-            st.markdown(f"""
-                <div style="
-                    background: #171E2B;
-                    padding: 16px 20px;
-                    border-radius: 12px;
-                    border: 1px solid #29364A;
-                    margin-bottom: 12px;
-                ">
-                    <div style="
-                        display: flex;
-                        justify-content: space-between;
-                        gap: 12px;
-                        flex-wrap: wrap;
-                    ">
-                        <span style="
-                            color: #F8FAFC;
-                            font-weight: 600;
-                        ">{segment}</span>
-                        <span style="
-                            color: #00D9FF;
-                            font-weight: 600;
-                        ">{count:,} customers ({percentage:.2f}%)</span>
-                    </div>
-                    <div style="
-                        background: #29364A;
-                        height: 8px;
-                        border-radius: 8px;
-                        margin-top: 12px;
-                        overflow: hidden;
-                    ">
-                        <div style="
-                            background: linear-gradient(90deg, #2563EB, #00D9FF);
-                            width: {percentage:.2f}%;
-                            height: 8px;
-                            border-radius: 8px;
-                        "></div>
-                    </div>
-                </div>
-            """, unsafe_allow_html=True)
+            st.write(
+                f"**{segment}:** {count:,} customers "
+                f"({percentage:.2f}%)"
+            )
 
         st.markdown("---")
 
-        # CUSTOMER DATASET
-        st.markdown("### 📋 Customer Segmentation Dataset")
-
-        st.caption(
-            f"Complete customer dataset containing "
-            f"{len(customer_df):,} records."
-        )
+        st.subheader("Customer Segmentation Dataset")
 
         st.dataframe(
             customer_df,
-            use_container_width=True,
-            hide_index=True
+            use_container_width=True
         )
 
+
 # --------------------------------------------------
-
-
 # PRODUCT RECOMMENDATIONS PAGE
 # --------------------------------------------------
 
 elif page == "Product Recommendations":
 
-    st.markdown("""
-        <div style="
-            background: linear-gradient(120deg, #101B35, #123B70);
-            padding: 28px;
-            border-radius: 16px;
-            margin-bottom: 25px;
-            border: 1px solid #2563EB;
-        ">
-            <h1 style="color: #FFFFFF; margin: 0;">
-                🛍️ Product Recommendations
-            </h1>
-            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
-                Discover products frequently purchased together using Apriori.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
+    st.title("🛍️ Product Recommendations")
 
-    st.markdown("### 🧠 Intelligent Product Suggestions")
-
-    st.info(
-        "Select a product to discover related products using "
-        "association rules generated by the Apriori algorithm."
-    )
-
-    # Match the original Apriori association-rule columns
-    recommendation_df = recommendation_df.rename(
-        columns={
-            "antecedents": "Product",
-            "consequents": "Recommended_Product"
-        }
+    st.write(
+        "Find products that customers frequently purchase together "
+        "using the Apriori association rule algorithm."
     )
 
     required_columns = [
@@ -1262,17 +498,12 @@ elif page == "Product Recommendations":
             .tolist()
         )
 
-        st.markdown("### 🔍 Select Your Product")
-
         selected_product = st.selectbox(
-            "Choose a product",
+            "Select a Product",
             product_list
         )
 
-        if st.button(
-            "✨ Get Recommendations",
-            use_container_width=True
-        ):
+        if st.button("Get Recommendations"):
 
             results = recommendation_df[
                 recommendation_df["Product"] == selected_product
@@ -1296,93 +527,6 @@ elif page == "Product Recommendations":
             else:
 
                 st.success("Recommended products found!")
-
-                # RECOMMENDATION SUMMARY
-                st.markdown("### 📊 Recommendation Summary")
-
-                col1, col2, col3 = st.columns(3)
-
-                best_confidence = results["confidence"].max() * 100
-                best_lift = results["lift"].max()
-
-                metrics = [
-                    (col1, "PRODUCT SELECTED", "1", "#00D9FF"),
-                    (col2, "RECOMMENDATIONS FOUND", str(len(results)), "#60A5FA"),
-                    (col3, "BEST CONFIDENCE", f"{best_confidence:.2f}%", "#34D399")
-                ]
-
-                for column, label, value, accent in metrics:
-                    with column:
-                        st.markdown(f"""
-                            <div style="
-                                background: #171E2B;
-                                padding: 18px;
-                                border-radius: 12px;
-                                border: 1px solid #29364A;
-                                border-top: 3px solid {accent};
-                            ">
-                                <p style="
-                                    color: #94A3B8;
-                                    font-size: 11px;
-                                    font-weight: 700;
-                                    margin: 0;
-                                ">{label}</p>
-                                <h2 style="
-                                    color: #F8FAFC;
-                                    margin: 10px 0 0 0;
-                                ">{value}</h2>
-                            </div>
-                        """, unsafe_allow_html=True)
-
-                st.markdown("---")
-
-                # RECOMMENDATION CARDS
-                st.markdown("### 🎯 Recommended Products")
-
-                for index, (_, row) in enumerate(results.iterrows(), 1):
-
-                    confidence = row["confidence"] * 100
-                    lift = row["lift"]
-
-                    st.markdown(f"""
-                        <div style="
-                            background: #171E2B;
-                            padding: 20px;
-                            border-radius: 13px;
-                            border: 1px solid #29364A;
-                            border-left: 4px solid #00D9FF;
-                            margin-bottom: 14px;
-                        ">
-                            <h4 style="
-                                color: #00D9FF;
-                                margin: 0 0 12px 0;
-                            ">
-                                Recommendation #{index}
-                            </h4>
-                            <p style="
-                                color: #F8FAFC;
-                                font-size: 17px;
-                                font-weight: 600;
-                                margin: 0 0 15px 0;
-                            ">
-                                {row["Recommended_Product"]}
-                            </p>
-                            <span style="
-                                color: #60A5FA;
-                                margin-right: 25px;
-                            ">
-                                Confidence: {confidence:.2f}%
-                            </span>
-                            <span style="color: #34D399;">
-                                Lift: {lift:.2f}
-                            </span>
-                        </div>
-                    """, unsafe_allow_html=True)
-
-                st.markdown("---")
-
-                # RECOMMENDATION TABLE
-                st.markdown("### 📋 Recommendation Details")
 
                 display_results = results[
                     [
@@ -1408,36 +552,22 @@ elif page == "Product Recommendations":
 
                 st.dataframe(
                     display_results,
-                    use_container_width=True,
-                    hide_index=True
+                    use_container_width=True
                 )
 
+
 # --------------------------------------------------
-
-
 # BUSINESS INSIGHTS PAGE
 # --------------------------------------------------
 
 elif page == "Business Insights":
 
-    st.markdown("""
-        <div style="
-            background: linear-gradient(120deg, #101B35, #123B70);
-            padding: 28px;
-            border-radius: 16px;
-            margin-bottom: 25px;
-            border: 1px solid #2563EB;
-        ">
-            <h1 style="color: #FFFFFF; margin: 0;">
-                💡 Business Insights
-            </h1>
-            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
-                Transform sales data into meaningful business decisions.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
+    st.title("💡 Business Insights")
 
-    # BUSINESS CALCULATIONS
+    st.write(
+        "Important business findings generated from the sales dataset."
+    )
+
     top_product = (
         sales_df.groupby("Description")["Quantity"]
         .sum()
@@ -1457,6 +587,7 @@ elif page == "Business Insights":
     )
 
     total_revenue = sales_df["Revenue"].sum()
+
     total_orders = sales_df["InvoiceNo"].nunique()
 
     average_order_value = (
@@ -1464,322 +595,330 @@ elif page == "Business Insights":
         if total_orders > 0 else 0
     )
 
-    # KPI CARDS
-    st.markdown("### 📊 Business Performance Overview")
+    col1, col2 = st.columns(2)
 
-    col1, col2, col3 = st.columns(3)
+    col1.metric("Total Revenue", f"£{total_revenue:,.2f}")
 
-    metrics = [
-        (col1, "TOTAL REVENUE", f"£{total_revenue:,.2f}", "#00D9FF"),
-        (col2, "TOTAL ORDERS", f"{total_orders:,}", "#60A5FA"),
-        (col3, "AVERAGE ORDER VALUE", f"£{average_order_value:,.2f}", "#34D399")
-    ]
-
-    for column, label, value, accent in metrics:
-        with column:
-            st.markdown(f"""
-                <div style="
-                    background: #171E2B;
-                    padding: 20px;
-                    border-radius: 13px;
-                    border: 1px solid #29364A;
-                    border-top: 3px solid {accent};
-                    min-height: 115px;
-                ">
-                    <p style="
-                        color: #94A3B8;
-                        font-size: 11px;
-                        font-weight: 700;
-                        margin: 0;
-                    ">{label}</p>
-                    <h2 style="
-                        color: #F8FAFC;
-                        font-size: 23px;
-                        margin: 12px 0 0 0;
-                    ">{value}</h2>
-                </div>
-            """, unsafe_allow_html=True)
+    col2.metric("Average Order Value", f"£{average_order_value:,.2f}")
 
     st.markdown("---")
 
-    # KEY BUSINESS FINDINGS
-    st.markdown("### 🏆 Important Business Findings")
+    st.subheader("Important Business Findings")
 
-    finding_col1, finding_col2 = st.columns(2)
+    st.write("🏆 **Top-Selling Product:**", top_product)
 
-    with finding_col1:
-        st.markdown(f"""
-            <div style="
-                background: #171E2B;
-                padding: 22px;
-                border-radius: 13px;
-                border: 1px solid #29364A;
-                border-left: 4px solid #00D9FF;
-                margin-bottom: 15px;
-            ">
-                <p style="color: #94A3B8; margin: 0;">
-                    🏆 TOP-SELLING PRODUCT
-                </p>
-                <h3 style="color: #F8FAFC; margin-bottom: 0;">
-                    {top_product}
-                </h3>
-            </div>
-        """, unsafe_allow_html=True)
+    st.write("🌍 **Highest Revenue Country:**", top_country)
 
-        st.markdown(f"""
-            <div style="
-                background: #171E2B;
-                padding: 22px;
-                border-radius: 13px;
-                border: 1px solid #29364A;
-                border-left: 4px solid #60A5FA;
-            ">
-                <p style="color: #94A3B8; margin: 0;">
-                    🌍 HIGHEST REVENUE COUNTRY
-                </p>
-                <h3 style="color: #F8FAFC; margin-bottom: 0;">
-                    {top_country}
-                </h3>
-            </div>
-        """, unsafe_allow_html=True)
-
-    with finding_col2:
-        st.markdown(f"""
-            <div style="
-                background: #171E2B;
-                padding: 22px;
-                border-radius: 13px;
-                border: 1px solid #29364A;
-                border-left: 4px solid #34D399;
-                margin-bottom: 15px;
-            ">
-                <p style="color: #94A3B8; margin: 0;">
-                    📅 BEST REVENUE MONTH
-                </p>
-                <h3 style="color: #F8FAFC; margin-bottom: 0;">
-                    {best_month}
-                </h3>
-            </div>
-        """, unsafe_allow_html=True)
-
-        st.markdown("""
-            <div style="
-                background: #171E2B;
-                padding: 22px;
-                border-radius: 13px;
-                border: 1px solid #29364A;
-            ">
-                <p style="color: #94A3B8; margin: 0;">
-                    🤖 ANALYTICS APPROACH
-                </p>
-                <h3 style="color: #F8FAFC; margin-bottom: 0;">
-                    Data-Driven Decisions
-                </h3>
-            </div>
-        """, unsafe_allow_html=True)
+    st.write("📅 **Best Revenue Month:**", best_month)
 
     st.markdown("---")
 
-    # BUSINESS RECOMMENDATIONS
-    st.markdown("### 🚀 Business Recommendations")
+    st.subheader("Business Recommendations")
 
-    recommendations = [
-        ("01", "Promote Best-Selling Products",
-         "Focus marketing campaigns on products with strong sales performance."),
-        ("02", "Retain At-Risk Customers",
-         "Provide special offers and personalised campaigns to encourage repeat purchases."),
-        ("03", "Reward Loyal Customers",
-         "Introduce discounts and loyalty programmes for valuable customers."),
-        ("04", "Improve Cross-Selling",
-         "Use product recommendations to suggest complementary products."),
-        ("05", "Target High-Revenue Countries",
-         "Focus marketing campaigns on countries generating higher revenue."),
-        ("06", "Analyse Monthly Sales Trends",
-         "Use monthly revenue patterns to improve business planning and inventory decisions.")
-    ]
+    st.write("""
+    1. Focus on promoting the best-selling products.
+    2. Provide special offers to at-risk customers.
+    3. Reward loyal customers with discounts and loyalty programs.
+    4. Use product recommendations to increase cross-selling.
+    5. Focus marketing campaigns on high-revenue countries.
+    6. Analyse monthly sales trends to improve business planning.
+    """)
 
-    for number, title, description in recommendations:
-
-        st.markdown(f"""
-            <div style="
-                background: #171E2B;
-                padding: 17px 20px;
-                border-radius: 12px;
-                border: 1px solid #29364A;
-                margin-bottom: 12px;
-                display: flex;
-                gap: 15px;
-                align-items: flex-start;
-            ">
-                <div style="
-                    background: #1D4ED8;
-                    color: #FFFFFF;
-                    padding: 9px 12px;
-                    border-radius: 8px;
-                    font-weight: 700;
-                ">{number}</div>
-                <div>
-                    <h4 style="
-                        color: #00D9FF;
-                        margin: 0 0 6px 0;
-                    ">{title}</h4>
-                    <p style="
-                        color: #CBD5E1;
-                        margin: 0;
-                    ">{description}</p>
-                </div>
-            </div>
-        """, unsafe_allow_html=True)
 
 # --------------------------------------------------
-
-
 # DOWNLOAD REPORTS PAGE
 # --------------------------------------------------
 
 elif page == "Download Reports":
 
-    st.markdown("""
-        <div style="
-            background: linear-gradient(120deg, #101B35, #123B70);
-            padding: 28px;
-            border-radius: 16px;
-            margin-bottom: 25px;
-            border: 1px solid #2563EB;
-        ">
-            <h1 style="color: #FFFFFF; margin: 0;">
-                📥 Download Reports
-            </h1>
-            <p style="color: #CBD5E1; margin: 8px 0 0 0;">
-                Download your business datasets and machine learning reports.
-            </p>
-        </div>
-    """, unsafe_allow_html=True)
+    st.title("📥 Download Reports")
 
-    st.markdown("### 📂 Available Project Reports")
-
-    st.info(
-        "Choose a report below to download the corresponding dataset "
-        "in CSV format."
-    )
-
-    report_col1, report_col2, report_col3 = st.columns(3)
-
-    with report_col1:
-
-        st.markdown("""
-            <div style="
-                background: #171E2B;
-                padding: 22px;
-                border-radius: 14px;
-                border: 1px solid #29364A;
-                border-top: 4px solid #00D9FF;
-                min-height: 170px;
-            ">
-                <h2 style="color: #00D9FF;">📊</h2>
-                <h3 style="color: #F8FAFC;">Sales Dataset</h3>
-                <p style="color: #94A3B8;">
-                    Complete sales transaction records.
-                </p>
-            </div>
-        """, unsafe_allow_html=True)
-
-        st.download_button(
-            label="⬇ Download Sales Dataset",
-            data=sales_df.to_csv(index=False).encode("utf-8"),
-            file_name="final_business_dataset.csv",
-            mime="text/csv",
-            use_container_width=True
-        )
-
-    with report_col2:
-
-        st.markdown("""
-            <div style="
-                background: #171E2B;
-                padding: 22px;
-                border-radius: 14px;
-                border: 1px solid #29364A;
-                border-top: 4px solid #60A5FA;
-                min-height: 170px;
-            ">
-                <h2 style="color: #60A5FA;">👥</h2>
-                <h3 style="color: #F8FAFC;">Customer Segments</h3>
-                <p style="color: #94A3B8;">
-                    Customer segmentation and clustering results.
-                </p>
-            </div>
-        """, unsafe_allow_html=True)
-
-        st.download_button(
-            label="⬇ Download Customer Segments",
-            data=customer_df.to_csv(index=False).encode("utf-8"),
-            file_name="customer_segments.csv",
-            mime="text/csv",
-            use_container_width=True
-        )
-
-    with report_col3:
-
-        st.markdown("""
-            <div style="
-                background: #171E2B;
-                padding: 22px;
-                border-radius: 14px;
-                border: 1px solid #29364A;
-                border-top: 4px solid #34D399;
-                min-height: 170px;
-            ">
-                <h2 style="color: #34D399;">🛍️</h2>
-                <h3 style="color: #F8FAFC;">Product Recommendations</h3>
-                <p style="color: #94A3B8;">
-                    Apriori product association rule results.
-                </p>
-            </div>
-        """, unsafe_allow_html=True)
-
-        st.download_button(
-            label="⬇ Download Recommendations",
-            data=recommendation_df.to_csv(index=False).encode("utf-8"),
-            file_name="product_recommendations.csv",
-            mime="text/csv",
-            use_container_width=True
-        )
+    st.write("Download the project datasets as CSV reports.")
 
     st.markdown("---")
 
-    st.markdown("### 📋 Report Summary")
+    st.subheader("Sales Dataset")
 
-    summary_col1, summary_col2, summary_col3 = st.columns(3)
+    st.download_button(
+        label="Download Sales Dataset",
+        data=sales_df.to_csv(index=False).encode("utf-8"),
+        file_name="final_business_dataset.csv",
+        mime="text/csv"
+    )
 
-    summary = [
-        (summary_col1, "SALES RECORDS", f"{len(sales_df):,}"),
-        (summary_col2, "CUSTOMER RECORDS", f"{len(customer_df):,}"),
-        (summary_col3, "RECOMMENDATION RULES", f"{len(recommendation_df):,}")
-    ]
+    st.markdown("---")
 
-    for column, label, value in summary:
-        with column:
-            st.markdown(f"""
-                <div style="
-                    background: #171E2B;
-                    padding: 18px;
-                    border-radius: 12px;
-                    border: 1px solid #29364A;
-                ">
-                    <p style="
-                        color: #94A3B8;
-                        font-size: 11px;
-                        font-weight: 700;
-                    ">{label}</p>
-                    <h2 style="color: #00D9FF; margin: 0;">
-                        {value}
-                    </h2>
-                </div>
-            """, unsafe_allow_html=True)
+    st.subheader("Customer Segmentation Report")
+
+    st.download_button(
+        label="Download Customer Segments",
+        data=customer_df.to_csv(index=False).encode("utf-8"),
+        file_name="customer_segments.csv",
+        mime="text/csv"
+    )
+
+    st.markdown("---")
+
+    st.subheader("Product Recommendation Report")
+
+    st.download_button(
+        label="Download Product Recommendations",
+        data=recommendation_df.to_csv(index=False).encode("utf-8"),
+        file_name="product_recommendations.csv",
+        mime="text/csv"
+    )
+
 
 # --------------------------------------------------
+# REAL-TIME DATA ANALYZER PAGE
+# --------------------------------------------------
 
+elif page == "🚀 Real-Time Data Analyzer":
+
+    st.title("🚀 Real-Time Data Analyzer")
+    st.write("Upload a new business dataset or enter records manually to analyze them immediately.")
+
+    st.info("This page analyzes the data you provide here. It does not overwrite your original project datasets.")
+
+    input_method = st.radio(
+        "Choose how you want to provide data",
+        ["Upload CSV / Excel file", "Enter data manually"],
+        horizontal=True
+    )
+
+    realtime_df = None
+
+    if input_method == "Upload CSV / Excel file":
+        uploaded_file = st.file_uploader(
+            "Upload your business dataset",
+            type=["csv", "xlsx", "xls"]
+        )
+
+        if uploaded_file is not None:
+            try:
+                if uploaded_file.name.lower().endswith(".csv"):
+                    realtime_df = pd.read_csv(uploaded_file)
+                else:
+                    realtime_df = pd.read_excel(uploaded_file)
+                st.success("Your file was uploaded successfully.")
+            except Exception as e:
+                st.error("Unable to read this file. For Excel files, make sure openpyxl is installed.")
+                st.code(str(e))
+
+    else:
+        st.subheader("Add business records manually")
+        st.caption("Enter one or more sales records. Use the same currency for every unit price.")
+
+        with st.form("manual_business_data_form"):
+            manual_rows = st.number_input(
+                "Number of records to enter", min_value=1, max_value=100,
+                value=1, step=1
+            )
+            manual_records = []
+            for row_number in range(int(manual_rows)):
+                st.markdown(f"**Record {row_number + 1}**")
+                c1, c2, c3 = st.columns(3)
+                invoice_no = c1.text_input("Invoice Number", value=f"INV-{row_number + 1}", key=f"rt_invoice_{row_number}")
+                product = c2.text_input("Product Name", value="Product A" if row_number == 0 else "", key=f"rt_product_{row_number}")
+                quantity = c3.number_input("Quantity", min_value=1, value=1, step=1, key=f"rt_qty_{row_number}")
+                c4, c5, c6 = st.columns(3)
+                unit_price = c4.number_input("Unit Price", min_value=0.0, value=10.0, step=1.0, key=f"rt_price_{row_number}")
+                customer_id = c5.text_input("Customer ID", value=f"CUST-{row_number + 1}", key=f"rt_customer_{row_number}")
+                country = c6.text_input("Country", value="India", key=f"rt_country_{row_number}")
+                invoice_date = st.date_input("Invoice Date", key=f"rt_date_{row_number}")
+                manual_records.append({
+                    "InvoiceNo": invoice_no,
+                    "Description": product,
+                    "Quantity": quantity,
+                    "UnitPrice": unit_price,
+                    "CustomerID": customer_id,
+                    "Country": country,
+                    "InvoiceDate": invoice_date
+                })
+                st.markdown("---")
+            manual_submitted = st.form_submit_button("Analyze Manual Data", use_container_width=True)
+
+        if manual_submitted:
+            realtime_df = pd.DataFrame(manual_records)
+
+    if realtime_df is not None:
+        if realtime_df.empty:
+            st.warning("The uploaded dataset has no records.")
+        else:
+            st.subheader("Data Preview")
+            st.dataframe(realtime_df.head(20), use_container_width=True)
+            st.write(f"**Total records:** {len(realtime_df):,}  |  **Total columns:** {len(realtime_df.columns)}")
+
+            analysis_df = realtime_df.copy()
+
+            # Standardize common column names from uploaded business files.
+            aliases = {
+                "invoice": "InvoiceNo", "invoice_no": "InvoiceNo", "order_id": "InvoiceNo",
+                "product": "Description", "product_name": "Description", "item": "Description",
+                "customer": "CustomerID", "customer_id": "CustomerID",
+                "price": "UnitPrice", "unit_price": "UnitPrice",
+                "date": "InvoiceDate", "order_date": "InvoiceDate",
+                "country_name": "Country"
+            }
+            rename_map = {}
+            for column in analysis_df.columns:
+                normalized = str(column).strip().lower().replace(" ", "_").replace("-", "_")
+                if normalized in aliases:
+                    rename_map[column] = aliases[normalized]
+            analysis_df = analysis_df.rename(columns=rename_map)
+
+            if "Quantity" in analysis_df.columns:
+                analysis_df["Quantity"] = pd.to_numeric(analysis_df["Quantity"], errors="coerce")
+            if "UnitPrice" in analysis_df.columns:
+                analysis_df["UnitPrice"] = pd.to_numeric(analysis_df["UnitPrice"], errors="coerce")
+            if "Revenue" not in analysis_df.columns and {"Quantity", "UnitPrice"}.issubset(analysis_df.columns):
+                analysis_df["Revenue"] = analysis_df["Quantity"] * analysis_df["UnitPrice"]
+            elif "Revenue" in analysis_df.columns:
+                analysis_df["Revenue"] = pd.to_numeric(analysis_df["Revenue"], errors="coerce")
+
+            st.subheader("Instant Business Analysis")
+            k1, k2, k3, k4 = st.columns(4)
+            k1.metric("Records", f"{len(analysis_df):,}")
+            if "Revenue" in analysis_df.columns:
+                k2.metric("Total Revenue", f"{analysis_df['Revenue'].sum(skipna=True):,.2f}")
+            else:
+                k2.metric("Total Revenue", "Not available")
+            if "InvoiceNo" in analysis_df.columns:
+                k3.metric("Unique Orders", f"{analysis_df['InvoiceNo'].nunique():,}")
+            else:
+                k3.metric("Unique Orders", "Not available")
+            if "CustomerID" in analysis_df.columns:
+                k4.metric("Unique Customers", f"{analysis_df['CustomerID'].nunique():,}")
+            else:
+                k4.metric("Unique Customers", "Not available")
+
+            if "Description" in analysis_df.columns:
+                st.markdown("**Top products by quantity**")
+                if "Quantity" in analysis_df.columns:
+                    top_rt_products = analysis_df.groupby("Description")["Quantity"].sum().sort_values(ascending=False).head(10)
+                    st.bar_chart(top_rt_products)
+                else:
+                    st.write(analysis_df["Description"].value_counts().head(10))
+
+            st.markdown("---")
+            st.subheader("Machine Learning Evaluation")
+            st.caption("The metrics depend on the algorithm. Clustering and association rules do not use ordinary classification accuracy.")
+
+            numeric_columns = analysis_df.select_dtypes(include="number").columns.tolist()
+            if len(analysis_df) >= 3 and len(numeric_columns) >= 2:
+                try:
+                    from sklearn.cluster import KMeans
+                    from sklearn.preprocessing import StandardScaler
+                    from sklearn.metrics import silhouette_score
+                    from sklearn.impute import SimpleImputer
+
+                    st.markdown("**1. K-Means Customer / Record Clustering**")
+                    cluster_features = analysis_df[numeric_columns].replace([float("inf"), float("-inf")], pd.NA)
+                    cluster_features = cluster_features.dropna(axis=1, how="all")
+                    if cluster_features.shape[1] >= 2 and len(cluster_features) >= 3:
+                        cluster_features = SimpleImputer(strategy="median").fit_transform(cluster_features)
+                        cluster_features = StandardScaler().fit_transform(cluster_features)
+                        cluster_count = min(3, len(cluster_features) - 1)
+                        labels = KMeans(n_clusters=cluster_count, random_state=42, n_init=10).fit_predict(cluster_features)
+                        score = silhouette_score(cluster_features, labels) if len(set(labels)) > 1 else None
+                        st.write(f"Clusters created: **{cluster_count}**")
+                        if score is not None:
+                            st.metric("Silhouette Score", f"{score:.3f}")
+                        st.caption("Silhouette score ranges from -1 to 1; a higher value generally indicates better-separated clusters. This is not accuracy.")
+                        st.write("Records in each cluster:")
+                        st.dataframe(pd.Series(labels, name="Cluster").value_counts().sort_index().rename_axis("Cluster").reset_index(name="Records"), use_container_width=True)
+                    else:
+                        st.info("K-Means needs at least two usable numeric columns.")
+                except Exception as e:
+                    st.warning("K-Means could not be calculated for this dataset.")
+                    st.caption(str(e))
+            else:
+                st.info("K-Means needs at least 3 rows and 2 numeric columns.")
+
+            st.markdown("**2. Random Forest Classification**")
+            target_candidates = [c for c in analysis_df.columns if analysis_df[c].nunique(dropna=True) >= 2 and analysis_df[c].nunique(dropna=True) <= max(20, int(len(analysis_df) * 0.5))]
+            if target_candidates and len(analysis_df) >= 10:
+                target_column = st.selectbox("Choose the column to predict (target)", target_candidates, key="rt_rf_target")
+                if st.button("Evaluate Random Forest", key="rt_rf_run"):
+                    try:
+                        from sklearn.ensemble import RandomForestClassifier
+                        from sklearn.model_selection import train_test_split
+                        from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, classification_report
+                        from sklearn.preprocessing import LabelEncoder
+                        from sklearn.impute import SimpleImputer
+
+                        rf_data = analysis_df.dropna(subset=[target_column]).copy()
+                        y = rf_data[target_column].astype(str)
+                        X = rf_data.drop(columns=[target_column]).select_dtypes(include="number")
+                        if X.shape[1] == 0:
+                            st.warning("Random Forest needs at least one numeric feature column besides the target.")
+                        elif y.nunique() < 2 or y.value_counts().min() < 2:
+                            st.warning("Each target class needs at least two records for a reliable train/test split.")
+                        else:
+                            X = X.replace([float("inf"), float("-inf")], pd.NA)
+                            X = SimpleImputer(strategy="median").fit_transform(X)
+                            encoder = LabelEncoder()
+                            y_encoded = encoder.fit_transform(y)
+                            X_train, X_test, y_train, y_test = train_test_split(
+                                X, y_encoded, test_size=0.25, random_state=42, stratify=y_encoded
+                            )
+                            model = RandomForestClassifier(n_estimators=100, random_state=42, class_weight="balanced")
+                            model.fit(X_train, y_train)
+                            predictions = model.predict(X_test)
+                            m1, m2, m3, m4 = st.columns(4)
+                            m1.metric("Accuracy", f"{accuracy_score(y_test, predictions) * 100:.2f}%")
+                            m2.metric("Precision", f"{precision_score(y_test, predictions, average='weighted', zero_division=0) * 100:.2f}%")
+                            m3.metric("Recall", f"{recall_score(y_test, predictions, average='weighted', zero_division=0) * 100:.2f}%")
+                            m4.metric("F1 Score", f"{f1_score(y_test, predictions, average='weighted', zero_division=0) * 100:.2f}%")
+                            st.text(classification_report(y_test, predictions, zero_division=0, target_names=encoder.classes_))
+                            st.caption("These are hold-out test-set results, not a guarantee of future performance. A meaningful target column is required.")
+                    except Exception as e:
+                        st.error("Random Forest evaluation could not be completed for this data.")
+                        st.code(str(e))
+            else:
+                st.info("Random Forest classification needs at least 10 rows and a suitable target column with multiple classes.")
+
+            st.markdown("**3. Apriori Product Association Rules**")
+            if {"InvoiceNo", "Description"}.issubset(analysis_df.columns):
+                if st.button("Generate Apriori Recommendations", key="rt_apriori_run"):
+                    try:
+                        from mlxtend.frequent_patterns import apriori, association_rules
+                        basket = analysis_df.dropna(subset=["InvoiceNo", "Description"])
+                        basket = basket.groupby(["InvoiceNo", "Description"]).size().unstack(fill_value=0)
+                        basket = basket.gt(0)
+                        if basket.shape[0] < 2 or basket.shape[1] < 2:
+                            st.warning("Apriori needs multiple orders and multiple products.")
+                        else:
+                            frequent = apriori(basket, min_support=0.01, use_colnames=True)
+                            if frequent.empty:
+                                st.info("No frequent product combinations were found at 1% support. Try a larger dataset or a lower support threshold.")
+                            else:
+                                rules = association_rules(frequent, metric="confidence", min_threshold=0.1)
+                                if rules.empty:
+                                    st.info("Frequent itemsets were found, but no association rules met the confidence threshold.")
+                                else:
+                                    rules = rules.sort_values(["confidence", "lift"], ascending=False).head(10).copy()
+                                    rules["antecedents"] = rules["antecedents"].apply(lambda x: ", ".join(map(str, x)))
+                                    rules["consequents"] = rules["consequents"].apply(lambda x: ", ".join(map(str, x)))
+                                    st.dataframe(rules[["antecedents", "consequents", "support", "confidence", "lift"]], use_container_width=True)
+                                    st.caption("Apriori is evaluated using support, confidence and lift—not classification accuracy.")
+                    except ImportError:
+                        st.warning("Apriori requires mlxtend. Install it in your project environment with: pip install mlxtend")
+                    except Exception as e:
+                        st.error("Apriori could not be run on this dataset.")
+                        st.code(str(e))
+            else:
+                st.info("Apriori recommendations need columns representing order/invoice ID and product name. Accepted names include InvoiceNo and Description.")
+
+            st.download_button(
+                "Download Analyzed Data as CSV",
+                data=analysis_df.to_csv(index=False).encode("utf-8"),
+                file_name="realtime_analyzed_data.csv",
+                mime="text/csv"
+            )
+
+
+# --------------------------------------------------
 # FOOTER
 # --------------------------------------------------
 
