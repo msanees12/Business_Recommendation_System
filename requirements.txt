@@ -7,3 +7,4 @@ scikit-learn
 mlxtend
 
 supabase==2.34.3
+reportlab
