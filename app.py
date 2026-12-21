@@ -27,30 +27,39 @@ APP_TITLE = "Data to Decision - Business Recommendation System"
 st.markdown("""
 <style>
 .stApp {
-    background-color: #F5F8FC;
-    color: #183153;
-}
-
-h1,h2,h3,h4,h5,h6 {
-    color: #123B66 !important;
+    background-color: #182536;
+    color: #FFFFFF;
 }
 
 [data-testid="stSidebar"] {
-    background-color: #E8F1FB;
+    background-color: #101C2B;
+}
+
+h1,h2,h3,h4,h5,h6 {
+    color: #69B7FF !important;
+}
+
+p, label, [data-testid="stMarkdownContainer"] {
+    color: #FFFFFF !important;
 }
 
 [data-testid="stMetric"] {
-    background: white;
-    border: 1px solid #D5E2F0;
+    background-color: #22344B;
+    border: 1px solid #35465D;
     padding: 15px;
     border-radius: 12px;
+}
+
+[data-testid="stMetricValue"],
+[data-testid="stMetricLabel"] {
+    color: #FFFFFF !important;
 }
 
 .stButton > button,
 .stDownloadButton > button,
 .stFormSubmitButton > button {
-    background: #1769AA;
-    color: white !important;
+    background-color: #1769AA;
+    color: #FFFFFF !important;
     border-radius: 8px;
     font-weight: 600;
 }
@@ -58,22 +67,26 @@ h1,h2,h3,h4,h5,h6 {
 .stButton > button:hover,
 .stDownloadButton > button:hover,
 .stFormSubmitButton > button:hover {
-    background: #0F4C81;
+    background-color: #0F4C81;
 }
 
-input,textarea {
-    background: white !important;
-    color: #183153 !important;
+input, textarea {
+    background-color: #22344B !important;
+    color: #FFFFFF !important;
 }
 
 [data-baseweb="select"] > div {
-    background: white;
-    color: #183153;
+    background-color: #22344B;
+    color: #FFFFFF;
 }
-</style>
-""", unsafe_allow_html=True)
 
-# ==========================================
+[data-testid="stForm"] {
+    background-color: #22344B;
+    border-radius: 12px;
+}
+
+</style>
+""", unsafe_allow_html=True)# ==========================================
 # SUPABASE CONNECTION
 # ==========================================
 
