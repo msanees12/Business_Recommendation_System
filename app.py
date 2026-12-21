@@ -21,7 +21,7 @@ st.set_page_config(
 APP_TITLE = "Data to Decision - Business Recommendation System"
 
 # ==========================================
-# DASHBOARD THEME
+# DARK BLUE DASHBOARD THEME
 # ==========================================
 
 st.markdown("""
@@ -84,9 +84,10 @@ input, textarea {
     background-color: #22344B;
     border-radius: 12px;
 }
-
 </style>
-""", unsafe_allow_html=True)# ==========================================
+""", unsafe_allow_html=True)
+
+# ==========================================
 # SUPABASE CONNECTION
 # ==========================================
 
@@ -106,7 +107,6 @@ def admin_client():
 
 def show_database_error(error):
     st.error("Supabase database operation failed.")
-
     st.write("Error Type:", type(error).__name__)
 
     if isinstance(error, KeyError):
@@ -688,10 +688,7 @@ if page == "Admin User Management":
 
     except Exception as e:
 
-        st.error(
-            "Unable to load user requests."
-        )
-
+        st.error("Unable to load user requests.")
         show_database_error(e)
 
     st.stop()
@@ -702,7 +699,6 @@ if page == "Admin User Management":
 # ==========================================
 
 BASE_DIR = Path(__file__).parent
-
 DATASET_DIR = BASE_DIR / "dataset"
 
 
@@ -713,7 +709,6 @@ DATASET_DIR = BASE_DIR / "dataset"
 def prepare_sales_data(df):
 
     df = df.copy()
-
     df.columns = df.columns.astype(str).str.strip()
 
     aliases = {
@@ -753,9 +748,7 @@ def prepare_sales_data(df):
             and target not in df.columns
         ):
 
-            df = df.rename(
-                columns={col: target}
-            )
+            df = df.rename(columns={col: target})
 
     for col in ["Quantity", "UnitPrice", "Revenue"]:
 
@@ -814,7 +807,6 @@ def load_data():
     )
 
     customers.columns = customers.columns.str.strip()
-
     rules.columns = rules.columns.str.strip()
 
     return sales, customers, rules
@@ -858,7 +850,6 @@ def build_analysis_pdf(
     )
 
     styles = getSampleStyleSheet()
-
     story = []
 
     def p(v, style="BodyText"):
@@ -1028,6 +1019,7 @@ def build_analysis_pdf(
         )
 
     else:
+
         story.append(
             p("No qualifying recommendation rules available.")
         )
@@ -1078,7 +1070,6 @@ except Exception as e:
     )
 
     st.code(str(e))
-
     st.stop()
 
 
@@ -1267,7 +1258,6 @@ elif page == "Customer Segmentation":
     elif "Cluster" in customer_df:
 
         counts = customer_df["Cluster"].value_counts()
-
         st.bar_chart(counts)
 
     else:
@@ -1411,7 +1401,6 @@ elif page == "Business Insights":
     st.title("💡 Business Insights")
 
     total = sales_df["Revenue"].sum()
-
     orders = sales_df["InvoiceNo"].nunique()
 
     a, b = st.columns(2)
@@ -1525,9 +1514,7 @@ elif page == "Real-Time Data Analyzer":
         st.session_state.analyzer_mode = mode
 
         st.session_state.pop("analyzer_data", None)
-
         st.session_state.pop("analyzer_ml_run", None)
-
         st.session_state.pop("rf_result", None)
 
     new = None
@@ -1693,7 +1680,6 @@ elif page == "Real-Time Data Analyzer":
         )
 
         st.session_state.analyzer_ml_run = False
-
         st.session_state.pop("rf_result", None)
 
     d = st.session_state.get("analyzer_data")
@@ -1703,15 +1689,12 @@ elif page == "Real-Time Data Analyzer":
         if d.empty:
 
             st.warning("No records to analyze.")
-
             st.stop()
 
         st.success("Data analyzed successfully!")
 
         revenue = d["Revenue"].sum()
-
         units = d["Quantity"].sum()
-
         products = d["Description"].nunique()
 
         a, b, c = st.columns(3)
@@ -1853,7 +1836,6 @@ elif page == "Real-Time Data Analyzer":
                                 ).fit_predict(x)
 
                                 r["Cluster"] = labels
-
                                 segments = r.reset_index()
 
                                 st.dataframe(
@@ -1973,7 +1955,6 @@ elif page == "Real-Time Data Analyzer":
                         )
 
                         v = d.dropna(subset=[target])
-
                         y = v[target].astype(str)
 
                         x = (
@@ -2007,7 +1988,6 @@ elif page == "Real-Time Data Analyzer":
                         )
 
                         xt = imp.fit_transform(xt)
-
                         xv = imp.transform(xv)
 
                         model = RandomForestClassifier(
@@ -2017,7 +1997,6 @@ elif page == "Real-Time Data Analyzer":
                         )
 
                         model.fit(xt, yt)
-
                         pred = model.predict(xv)
 
                         st.session_state.rf_result = {
