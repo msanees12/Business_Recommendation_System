@@ -1278,120 +1278,42 @@ elif page == "Customer Segmentation":
 
 elif page == "Product Recommendations":
 
-    st.title("🛍️ Product Recommendations")
+    st.header("Product Recommendations")
 
-    st.write(
-        "Products frequently purchased together using Apriori."
-    )
+    try:
+        df = pd.read_csv("notebooks/product_recommendations.csv")
 
-    r = recommendation_df.copy()
+        df = df.rename(columns={
+            "antecedents": "Product",
+            "consequents": "Recommended_Product"
+        })
 
-    r = r.rename(columns={
-        "Confidence": "confidence",
-        "Lift": "lift",
-        "Confidence (%)": "confidence",
-        "Recommended Product": "Recommended_Product"
-    })
+        required_columns = [
+            "Product",
+            "Recommended_Product",
+            "confidence",
+            "lift"
+        ]
 
-    required_rules = {
-        "Product",
-        "Recommended_Product",
-        "confidence",
-        "lift"
-    }
+        if all(col in df.columns for col in required_columns):
 
-    if required_rules.issubset(r.columns):
-
-        products = sorted(
-            r["Product"]
-            .dropna()
-            .astype(str)
-            .unique()
-            .tolist()
-        )
-
-        if products:
-
-            product = st.selectbox(
-                "Select a Product",
-                products
+            df = df.sort_values(
+                by=["confidence", "lift"],
+                ascending=False
             )
 
-            if st.button("Get Recommendations"):
+            st.subheader("Top 5 Product Recommendations")
 
-                result = (
-                    r[
-                        r["Product"].astype(str) == product
-                    ]
-                    .copy()
-                )
-
-                result["confidence"] = pd.to_numeric(
-                    result["confidence"],
-                    errors="coerce"
-                )
-
-                result["lift"] = pd.to_numeric(
-                    result["lift"],
-                    errors="coerce"
-                )
-
-                result = (
-                    result.sort_values(
-                        ["confidence", "lift"],
-                        ascending=False
-                    )
-                    .drop_duplicates("Recommended_Product")
-                    .head(5)
-                )
-
-                result = result[[
-                    "Recommended_Product",
-                    "confidence",
-                    "lift"
-                ]].copy()
-
-                if result["confidence"].max() <= 1:
-
-                    result["confidence"] = (
-                        result["confidence"] * 100
-                    )
-
-                result["confidence"] = (
-                    result["confidence"].round(2)
-                )
-
-                result["lift"] = (
-                    result["lift"].round(2)
-                )
-
-                result.columns = [
-                    "Recommended Product",
-                    "Confidence (%)",
-                    "Lift"
-                ]
-
-                st.dataframe(
-                    result,
-                    use_container_width=True
-                )
+            st.dataframe(
+                df[required_columns].head(5),
+                use_container_width=True
+            )
 
         else:
+            st.error("Required recommendation columns are missing.")
 
-            st.info("No products available.")
-
-    else:
-
-        st.warning(
-            "Required recommendation columns are missing."
-        )
-
-        st.write(
-            "Available columns:",
-            recommendation_df.columns.tolist()
-        )
-
-
+    except Exception as e:
+        st.error(f"Error loading recommendations: {e}")
 # ==========================================
 # BUSINESS INSIGHTS
 # ==========================================
