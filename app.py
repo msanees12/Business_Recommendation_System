@@ -4,6 +4,7 @@ from pathlib import Path
 import hashlib
 import hmac
 import io
+import zipfile
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -940,6 +941,9 @@ elif page == "🚀 Real-Time Data Analyzer":
             st.session_state.analyzer_ml_run = True
 
         if st.session_state.get("analyzer_ml_run", False):
+            segment_report = None
+            rules_report = None
+            score = None
             import numpy as np
             if all(c in new_df.columns for c in ["CustomerID", "InvoiceNo", "InvoiceDate"]):
                 from sklearn.cluster import KMeans
@@ -958,6 +962,7 @@ elif page == "🚀 Real-Time Data Analyzer":
                         if k >= 2:
                             labels = KMeans(n_clusters=k, random_state=42, n_init=10).fit_predict(x)
                             r["Cluster"] = labels
+                            segment_report = r.reset_index().copy()
                             st.write("Customer segmentation (K-Means)")
                             st.dataframe(r.reset_index())
                             try:
@@ -999,6 +1004,7 @@ elif page == "🚀 Real-Time Data Analyzer":
                                         rows.append({"Product": first, "Recommended_Product": second, "Support": support, "Confidence (%)": 100 * support / sa, "Lift": support / sa / sb})
                         if rows:
                             rules = pd.DataFrame(rows).sort_values("Lift", ascending=False)
+                            rules_report = rules.copy()
                             st.write("Product recommendations (Apriori)")
                             st.dataframe(rules)
                             st.caption("Confidence and lift describe associations, not prediction accuracy.")
@@ -1011,6 +1017,34 @@ elif page == "🚀 Real-Time Data Analyzer":
                     st.info("No valid purchases for Apriori.")
             else:
                 st.info("Apriori requires InvoiceNo.")
+
+
+            st.markdown("---")
+            st.subheader("Download Complete Analysis Report")
+            st.write("Download a ZIP containing the business summary, analyzed data, and available machine learning results.")
+            summary = pd.DataFrame([{
+                "Total Revenue (GBP)": revenue,
+                "Total Units": units,
+                "Unique Products": products,
+                "Silhouette Score": score if score is not None else "Unavailable",
+                "Customer Segmentation": "Available" if segment_report is not None else "Unavailable",
+                "Apriori Rules": "Available" if rules_report is not None else "Unavailable"
+            }])
+            report_buffer = io.BytesIO()
+            with zipfile.ZipFile(report_buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("business_summary.csv", summary.to_csv(index=False))
+                archive.writestr("analyzed_data.csv", new_df.to_csv(index=False))
+                archive.writestr("product_sales.csv", product_sales.rename("Revenue").reset_index().to_csv(index=False))
+                if segment_report is not None:
+                    archive.writestr("customer_segments.csv", segment_report.to_csv(index=False))
+                if rules_report is not None:
+                    archive.writestr("recommendation_rules.csv", rules_report.to_csv(index=False))
+            st.download_button(
+                "Download Complete Analysis Report (ZIP)",
+                report_buffer.getvalue(),
+                file_name="complete_business_analysis.zip",
+                mime="application/zip"
+            )
 
 # ==========================================
 # FOOTER
