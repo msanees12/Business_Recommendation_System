@@ -298,7 +298,7 @@ page = st.sidebar.radio(
         "Product Recommendations",
         "Business Insights",
         "Download Reports",
-        "🚀 Real-Time Data Analyzer"
+        "Real-Time Data Analyzer"
     ]
 )
 
@@ -827,9 +827,9 @@ elif page == "Download Reports":
 # REAL-TIME DATA ANALYZER
 # ==========================================
 
-elif page == "🚀 Real-Time Data Analyzer":
+elif page == "Real-Time Data Analyzer":
 
-    st.title("🚀 Real-Time Data Analyzer")
+    st.title("Real-Time Data Analyzer")
 
     st.write(
         "Enter new business data manually or upload "
