@@ -925,6 +925,81 @@ elif page == "🚀 Real-Time Data Analyzer":
             mime="text/csv"
         )
 
+        st.markdown("---")
+        st.subheader("Machine Learning Analysis")
+        if st.button("Run Machine Learning Analysis"):
+            import numpy as np
+            if all(c in new_df.columns for c in ["CustomerID", "InvoiceNo", "InvoiceDate"]):
+                from sklearn.cluster import KMeans
+                from sklearn.preprocessing import StandardScaler
+                from sklearn.metrics import silhouette_score
+                d = new_df.copy()
+                d["InvoiceDate"] = pd.to_datetime(d["InvoiceDate"], errors="coerce", format="mixed")
+                d = d.dropna(subset=["CustomerID", "InvoiceNo", "InvoiceDate"])
+                d = d[(d["Quantity"] > 0) & (d["Revenue"] > 0)]
+                if len(d):
+                    r = d.groupby("CustomerID").agg(LastPurchase=("InvoiceDate", "max"), Frequency=("InvoiceNo", "nunique"), Monetary=("Revenue", "sum"))
+                    r["Recency"] = (d["InvoiceDate"].max() + pd.Timedelta(days=1) - r["LastPurchase"]).dt.days
+                    if len(r) >= 3:
+                        x = StandardScaler().fit_transform(np.log1p(r[["Recency", "Frequency", "Monetary"]]))
+                        k = min(4, len(r)-1, len(np.unique(x, axis=0)))
+                        if k >= 2:
+                            labels = KMeans(n_clusters=k, random_state=42, n_init=10).fit_predict(x)
+                            r["Cluster"] = labels
+                            st.write("Customer segmentation (K-Means)")
+                            st.dataframe(r.reset_index())
+                            try:
+                                score = silhouette_score(x, labels, sample_size=min(1000, len(r)), random_state=42)
+                                st.metric("Silhouette score", f"{score:.3f}")
+                                st.caption("Higher is generally better; this is not accuracy.")
+                            except ValueError:
+                                st.info("Silhouette score unavailable for this sample.")
+                            st.download_button("Download Customer Segments", r.reset_index().to_csv(index=False).encode("utf-8"), "customer_segments_analysis.csv", "text/csv")
+                        else:
+                            st.info("Not enough distinct customer profiles.")
+                    else:
+                        st.info("At least three customers are needed for clustering.")
+                else:
+                    st.info("No valid dated customer records.")
+            else:
+                st.info("Segmentation requires CustomerID, InvoiceNo and InvoiceDate.")
+            if "InvoiceNo" in new_df.columns:
+                from mlxtend.frequent_patterns import apriori
+                d = new_df[(new_df["Quantity"] > 0) & (new_df["Revenue"] > 0)].dropna(subset=["InvoiceNo", "Description"])
+                top = d["Description"].value_counts().head(40).index
+                d = d[d["Description"].isin(top)]
+                invoices = d["InvoiceNo"].drop_duplicates().tail(2000)
+                d = d[d["InvoiceNo"].isin(invoices)]
+                if len(d):
+                    basket = pd.crosstab(d["InvoiceNo"], d["Description"]).gt(0)
+                    st.caption(f"Apriori uses up to 2,000 invoices and 40 popular products; {len(basket):,} baskets used.")
+                    if len(basket) >= 2 and basket.shape[1] >= 2:
+                        sets = apriori(basket, min_support=0.02, use_colnames=True, max_len=2)
+                        supports = dict(zip(sets["itemsets"], sets["support"]))
+                        rows = []
+                        for items, support in supports.items():
+                            if len(items) == 2:
+                                a, b = tuple(items)
+                                for first, second in ((a,b),(b,a)):
+                                    sa = supports.get(frozenset([first]), 0)
+                                    sb = supports.get(frozenset([second]), 0)
+                                    if sa and sb and support / sa >= 0.1:
+                                        rows.append({"Product": first, "Recommended_Product": second, "Support": support, "Confidence (%)": 100 * support / sa, "Lift": support / sa / sb})
+                        if rows:
+                            rules = pd.DataFrame(rows).sort_values("Lift", ascending=False)
+                            st.write("Product recommendations (Apriori)")
+                            st.dataframe(rules)
+                            st.caption("Confidence and lift describe associations, not prediction accuracy.")
+                            st.download_button("Download Recommendation Rules", rules.to_csv(index=False).encode("utf-8"), "recommendation_rules.csv", "text/csv")
+                        else:
+                            st.info("No rules meet the support and confidence thresholds.")
+                    else:
+                        st.info("At least two baskets and two products are needed.")
+                else:
+                    st.info("No valid purchases for Apriori.")
+            else:
+                st.info("Apriori requires InvoiceNo.")
+
 # ==========================================
 # FOOTER
 # ==========================================
