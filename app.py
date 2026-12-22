@@ -809,9 +809,28 @@ def load_data():
     customers.columns = customers.columns.str.strip()
     rules.columns = rules.columns.str.strip()
 
+    rules = rules.rename(columns={
+        "antecedents": "Product",
+        "consequents": "Recommended_Product",
+        "confidence": "Confidence (%)",
+        "lift": "Lift"
+    })
+
+    if "Confidence (%)" in rules.columns:
+
+        rules["Confidence (%)"] = pd.to_numeric(
+            rules["Confidence (%)"],
+            errors="coerce"
+        ) * 100
+
+    if "Lift" in rules.columns:
+
+        rules["Lift"] = pd.to_numeric(
+            rules["Lift"],
+            errors="coerce"
+        )
+
     return sales, customers, rules
-
-
 # ==========================================
 # PDF REPORT GENERATOR
 # ==========================================
@@ -1276,123 +1295,77 @@ elif page == "Customer Segmentation":
 # PRODUCT RECOMMENDATIONS
 # ==========================================
 
+# ==========================================
+# PRODUCT RECOMMENDATIONS
+# ==========================================
+
 elif page == "Product Recommendations":
 
-    st.title("🛍️ Product Recommendations")
+    st.header("Product Recommendations")
 
-    st.write(
-        "Products frequently purchased together using Apriori."
-    )
+    try:
+        df = recommendation_df.copy()
 
-    r = recommendation_df.copy()
+        df = df.rename(columns={
+            "antecedents": "Product",
+            "consequents": "Recommended_Product"
+        })
 
-    r = r.rename(columns={
-        "Confidence": "confidence",
-        "Lift": "lift",
-        "Confidence (%)": "confidence",
-        "Recommended Product": "Recommended_Product"
-    })
+        required_columns = [
+            "Product",
+            "Recommended_Product",
+            "Confidence (%)",
+            "Lift"
+        ]
 
-    required_rules = {
-        "Product",
-        "Recommended_Product",
-        "confidence",
-        "lift"
-    }
+        if all(col in df.columns for col in required_columns):
 
-    if required_rules.issubset(r.columns):
+            df = df.dropna(subset=required_columns)
 
-        products = sorted(
-            r["Product"]
-            .dropna()
-            .astype(str)
-            .unique()
-            .tolist()
-        )
+            df = df.sort_values(
+                by=["Confidence (%)", "Lift"],
+                ascending=False
+            )
 
-        if products:
+            st.subheader("Get Product Recommendations")
 
-            product = st.selectbox(
+            products = sorted(df["Product"].astype(str).unique())
+
+            selected_product = st.selectbox(
                 "Select a Product",
                 products
             )
 
             if st.button("Get Recommendations"):
 
-                result = (
-                    r[
-                        r["Product"].astype(str) == product
-                    ]
-                    .copy()
-                )
-
-                result["confidence"] = pd.to_numeric(
-                    result["confidence"],
-                    errors="coerce"
-                )
-
-                result["lift"] = pd.to_numeric(
-                    result["lift"],
-                    errors="coerce"
-                )
-
-                result = (
-                    result.sort_values(
-                        ["confidence", "lift"],
-                        ascending=False
-                    )
-                    .drop_duplicates("Recommended_Product")
-                    .head(5)
-                )
-
-                result = result[[
-                    "Recommended_Product",
-                    "confidence",
-                    "lift"
-                ]].copy()
-
-                if result["confidence"].max() <= 1:
-
-                    result["confidence"] = (
-                        result["confidence"] * 100
-                    )
-
-                result["confidence"] = (
-                    result["confidence"].round(2)
-                )
-
-                result["lift"] = (
-                    result["lift"].round(2)
-                )
-
-                result.columns = [
-                    "Recommended Product",
-                    "Confidence (%)",
-                    "Lift"
+                recommendations = df[
+                    df["Product"].astype(str) == selected_product
                 ]
 
-                st.dataframe(
-                    result,
-                    use_container_width=True
-                )
+                if not recommendations.empty:
+
+                    st.success("Recommendations generated successfully!")
+
+                    st.dataframe(
+                        recommendations[required_columns].head(5),
+                        use_container_width=True
+                    )
+
+                else:
+                    st.warning("No recommendations available.")
+
+            st.subheader("Top 5 Product Recommendations")
+
+            st.dataframe(
+                df[required_columns].head(5),
+                use_container_width=True
+            )
 
         else:
+            st.error("Required recommendation columns are missing.")
 
-            st.info("No products available.")
-
-    else:
-
-        st.warning(
-            "Required recommendation columns are missing."
-        )
-
-        st.write(
-            "Available columns:",
-            recommendation_df.columns.tolist()
-        )
-
-
-# ==========================================
+    except Exception as e:
+        st.error(f"Error loading recommendations: {e}")
 # BUSINESS INSIGHTS
 # ==========================================
 
@@ -1456,38 +1429,186 @@ elif page == "Business Insights":
 # DOWNLOAD REPORTS
 # ==========================================
 
+# ==========================================
+# DOWNLOAD REPORTS
+# ==========================================
 elif page == "Download Reports":
+
+    import io
+    import zipfile
+    from pathlib import Path
 
     st.title("📥 Download Reports")
 
-    datasets = [
-        (
-            "Sales Dataset",
-            sales_df,
-            "final_business_dataset.csv"
-        ),
-        (
-            "Customer Segments",
-            customer_df,
-            "customer_segments.csv"
-        ),
-        (
-            "Product Recommendations",
-            recommendation_df,
-            "product_recommendations.csv"
+    st.write(
+        "Download business analytics reports "
+        "for further analysis."
+    )
+
+    st.divider()
+
+    st.subheader("Available Reports")
+
+    report_type = st.selectbox(
+        "Select Report Type",
+        [
+            "Sales Report",
+            "Customer Segmentation Report",
+            "Product Recommendations Report",
+            "Complete Business Report"
+        ]
+    )
+
+    st.subheader("Report Format")
+
+    report_format = st.radio(
+        "Select Format",
+        ["CSV", "Excel"]
+    )
+
+    st.divider()
+
+    try:
+
+        def load_report_file(filename):
+            paths = [
+                Path("dataset") / filename,
+                Path("notebooks") / filename
+            ]
+
+            for path in paths:
+                if path.is_file():
+                    return pd.read_csv(path)
+
+            raise FileNotFoundError(
+                f"{filename} not found in dataset or notebooks folder."
+            )
+
+        if report_type == "Sales Report":
+
+            report_data = load_report_file(
+                "final_business_dataset.csv"
+            )
+
+            file_name = "Sales_Report"
+
+        elif report_type == "Customer Segmentation Report":
+
+            report_data = load_report_file(
+                "customer_segments.csv"
+            )
+
+            file_name = "Customer_Segmentation_Report"
+
+        elif report_type == "Product Recommendations Report":
+
+            report_data = load_report_file(
+                "product_recommendations.csv"
+            )
+
+            file_name = "Product_Recommendations_Report"
+
+        else:
+
+            sales = load_report_file(
+                "final_business_dataset.csv"
+            )
+
+            customers = load_report_file(
+                "customer_segments.csv"
+            )
+
+            rules = load_report_file(
+                "product_recommendations.csv"
+            )
+
+            report_data = sales
+            file_name = "Complete_Business_Report"
+
+        st.subheader("Report Preview")
+
+        col1, col2 = st.columns(2)
+
+        col1.metric("Total Records", len(report_data))
+        col2.metric("Total Columns", len(report_data.columns))
+
+        st.dataframe(
+            report_data.head(10),
+            use_container_width=True
         )
-    ]
 
-    for label, df, name in datasets:
+        st.divider()
 
-        st.download_button(
-            "Download " + label,
-            df.to_csv(index=False).encode("utf-8"),
-            file_name=name,
-            mime="text/csv"
-        )
+        if report_type == "Complete Business Report":
 
+            zip_buffer = io.BytesIO()
 
+            with zipfile.ZipFile(
+                zip_buffer,
+                "w",
+                zipfile.ZIP_DEFLATED
+            ) as zip_file:
+
+                zip_file.writestr(
+                    "Sales_Report.csv",
+                    sales.to_csv(index=False)
+                )
+
+                zip_file.writestr(
+                    "Customer_Segmentation_Report.csv",
+                    customers.to_csv(index=False)
+                )
+
+                zip_file.writestr(
+                    "Product_Recommendations_Report.csv",
+                    rules.to_csv(index=False)
+                )
+
+            st.download_button(
+                label="Download Complete Report",
+                data=zip_buffer.getvalue(),
+                file_name="Complete_Business_Report.zip",
+                mime="application/zip"
+            )
+
+        elif report_format == "CSV":
+
+            csv_data = report_data.to_csv(
+                index=False
+            ).encode("utf-8")
+
+            st.download_button(
+                label="Download CSV Report",
+                data=csv_data,
+                file_name=f"{file_name}.csv",
+                mime="text/csv"
+            )
+
+        else:
+
+            excel_buffer = io.BytesIO()
+
+            with pd.ExcelWriter(
+                excel_buffer,
+                engine="openpyxl"
+            ) as writer:
+
+                report_data.to_excel(
+                    writer,
+                    index=False,
+                    sheet_name="Report"
+                )
+
+            st.download_button(
+                label="Download Excel Report",
+                data=excel_buffer.getvalue(),
+                file_name=f"{file_name}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            )
+
+    except Exception as e:
+
+        st.error(f"Error loading report: {e}")
 # ==========================================
 # REAL-TIME DATA ANALYZER
 # ==========================================
